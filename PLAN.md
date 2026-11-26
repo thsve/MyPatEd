@@ -1,0 +1,172 @@
+# My RG Pattern Editor — Project Plan
+
+A VST3 plugin (Windows, 64-bit) for writing guitar rhythm patterns for **MusicLab RealGuitar 6**, both Steel String and Classic.
+Its workflow copies the *Riffer* in Ample Sound's Ample Guitar (Riffer 4 manual: <https://www.amplesound.net/en/Guitar_Riffer.pdf>).
+Ample's graphics and name are not used. The look is the same as MyLFO and VST3Mixer.
+
+The plugin loads as an instrument with silent stereo out, like MyLFO. It plays the pattern as MIDI into RealGuitar on another track.
+
+---
+
+## 1. Environment
+
+| Item | Value |
+|---|---|
+| IDE / compiler | Visual Studio 2026 Community, MSVC |
+| CMake | 4.x (bundled with VS 2026), preset `vs2026` |
+| JUCE | 9.0.6, git submodule at `external/JUCE` (pinned tag) |
+| Language | C++20 |
+| Formats | VST3 only |
+| Folder / repo | `C:\Users\thsve\source\repos\MyPatEd` |
+| Product name | **My RG Pattern Editor** |
+| Codes | `COMPANY_NAME "MyPatEd"`, manufacturer `Mype`, plugin `Mrgp` (new, so hosts never mix it up with MyLFO) |
+| Target hosts | Cubase, Bitwig, Unify 2 |
+
+### Daily workflow
+```
+cmake --preset vs2026
+cmake --build --preset debug      # or: release
+ctest --preset debug              # builds + runs unit tests, then the VST3 + pluginval (if tools/pluginval is present)
+```
+- **Output:** `build/MyPatEd_artefacts/<Config>/VST3/My RG Pattern Editor.vst3`
+- **pluginval:** unpack `pluginval.exe` into `tools/pluginval/` (git-ignored). It's copied from MyLFO.
+- **Installing:** copy the `.vst3` bundle to `C:\Program Files\Common Files\VST3` (this needs admin).
+- **git:** `http.sslBackend=schannel`, as in MyLFO.
+
+---
+
+## 2. Background: how RealGuitar patterns work
+
+### The Stroke Map (RealGuitar manual, p. 100)
+A RealGuitar pattern is **not** pitched notes. It's a rhythm of *strokes*, MIDI notes 1–22 at the bottom of the range.
+The chord comes from notes held in RealGuitar's chord input range (its "Main zone", **E1–B4**, middle C = C3). RealGuitar builds the voicing itself.
+
+| Note | Name | Stroke |
+|---|---|---|
+| 22 | A#-1 | Slow upstrum |
+| 21 | A-1 | Slow downstrum |
+| 20 | G#-1 | Muted upstrum |
+| 19 | G-1 | Muted downstrum |
+| 18 | F#-1 | Full upstrum |
+| 17 | F-1 | Full downstrum |
+| 16 | E-1 | Full downstrum 1 semitone lower |
+| 15 | D#-1 | Full downstrum 2 semitones lower |
+| 14 | D-1 | Full downstrum 3 semitones lower |
+| 13 | C#-1 | 1st string |
+| 12 | C-1 | 2nd string |
+| 11 | B-2 | 3rd string |
+| 10 | A#-2 | 4th string |
+| 9 | A-2 | Bass I (root) |
+| 8 | G#-2 | Bass II (alternate bass) |
+| 7 | G-2 | Muted top upstrum |
+| 6 | F#-2 | Muted top downstrum |
+| 5 | F-2 | Top upstrum |
+| 4 | E-2 | Top downstrum |
+| 3 | D#-2 | Top downstrum 1 semitone lower |
+| 2 | D-2 | Top downstrum 2 semitones lower |
+| 1 | C#-2 | Top downstrum 3 semitones lower |
+
+"Top" strums use only the 3–4 highest strings. The "semitones lower" strums are used for chord slides.
+
+### The factory library (read-only)
+`C:\Program Files (x86)\MusicLab\RealGuitar 6\Loops\Pattern Library`. It has 20 categories, Style subfolders and 1,253 `.mid` files. An analysis of every file found:
+- **Format:** SMF **format 1, 2 tracks** (the manual says format 0, which is wrong). Track 1 holds tempo, time signature and key; track 2 holds the notes.
+- **Resolution varies:** 480 (830 files), 120 (394), 192 (16) or 384 (13) ticks per quarter note.
+- **Content:** only Stroke Map notes 1–22, with note-off sent as note-on velocity 0. The only controller is CC7 (26 events in total).
+- **Channels:** 92% of the notes are on channel 1, and the rest are on channels 2–4. *Open: what RealGuitar does with channels 2–4. Check in phase 0/1.*
+- **Names carry metadata:** `Style = meter_style_technique_feel_tempo range`, e.g. `4'4_Basic_S_8th_90-250`. `S` = strum, `P` = pick, `B` = bass and chord. These drive the browser filters.
+- Each category has a `*_ReadMe.txt`, shown as info in the browser.
+
+---
+
+## 3. Decisions (2026-11-26)
+
+1. **The stroke pattern editor is the core.** A melody/tab lane for RealGuitar's Solo mode is an optional later phase.
+2. **Chords come from both** a chord lane in the plugin and the DAW's MIDI input. Held DAW chords override the lane while held. Latch works for both.
+3. **User patterns** go in `Documents\MyPatEd\Patterns`. The factory library is never written to.
+4. **Steel String and Classic** are both supported. They share the Stroke Map. Voicings and effects may differ, so there's a Steel/Classic setting.
+5. **Note names on String 1–4 and Bass I/II strokes**, worked out from the current chord (section 5).
+
+---
+
+## 4. Riffer feature mapping
+
+| Riffer | My RG Pattern Editor |
+|---|---|
+| Strum Note (down/up/mute, velocity, length) | One stroke (full / muted / slow / top, down / up) |
+| Tablature mode, strings as rows | Stroke grid: a row per stroke type, plus String 1–4, Bass II, Bass I. Rare rows (muted top, the "lower" strums) sit under a "more rows" toggle |
+| Note properties in the title area | Properties bar: stroke type, start, length, velocity, note number. Click to type, drag or scroll to change |
+| Chord track, chord settings, Key | Chord lane with a chord picker, transpose; sends chord notes to RealGuitar |
+| Tools 1–7: Select, Strum, Split, Glue, Erase, Draw, Mute | Same, with the same keys |
+| Velocity lane, default insert velocity, fix velocity, rounding | Same |
+| Loop area (P = loop from selection), play, sync, metronome, tempo, time signature, snap (J), quantize (Q / Alt+Q) | Same. The metronome is optional (the plugin is silent; a click could go to RealGuitar as a muted stroke, or be skipped) |
+| Thumbnail / scroll bar, zoom H/G, auto scroll F | Overview bar, same keys |
+| History panel, undo/redo | Same (`juce::UndoManager`) |
+| Dice (motif composer), humanize, time stretch, quantize swing | Same, adapted to strokes (Dice picks from strum/pick/bass rows) |
+| Drag MIDI to host, import/export MIDI | Same. Exported files use the RealGuitar layout, so they also load in RealGuitar's own Pattern Manager |
+| Preset window (category, time signature, key, BPM, type, author, rating) | Library browser: Factory / User, filters from the folder names, favorites, "used in this riff" |
+| Feedback (hear a note when clicked) | Sends the stroke plus the current chord to RealGuitar while the host is stopped |
+| Note display: fret / pitch / velocity | Off · Pitch · Fret · Pitch and fret · Velocity (section 5) |
+| **Not carried over** | Free pitch editing, most of the 20 articulations, strum time, velocity gradient, expression and FX lanes, full CC editor (RealGuitar sets the strum speed and builds the chord itself). A small CC lane (sustain, mod wheel, pitch bend) is possible later |
+
+---
+
+## 5. Note names from the current chord
+
+String 1–4 and Bass I/II strokes show the pitch RealGuitar will play for the chord in effect at that point.
+
+- **Chord in effect:** held DAW chord if any, else the chord lane. No chord gives string numbers only.
+- **Voicing model** (`Source/model/Voicing.*`, no JUCE GUI): a table based on RealGuitar's factory chords, with RealGuitar's rules copied:
+  - Chord position I / II / III / IV / Kbd (highest note ranges from the manual: E3–G#3, G3–B3, A#3–D4, C#4–F4)
+  - Drop Bass (Off / On / Kbd / Root), Wide Fingerings, Chord/Bass (X/Y chords)
+  - 6-string or 7-string tuning; Steel or Classic variant
+  - These are plugin settings that you set to match RealGuitar. They can't be read from RealGuitar.
+- **Limit:** user chords made in RealGuitar's Chord Editor can't be detected, so their names are a best guess.
+- **Naming:** middle C = C3 (RealGuitar/Cubase); a setting switches to C4. The low E string is E1.
+- **Display:** a name is drawn on the note when it's wide enough. Otherwise it shows in the properties bar and on hover.
+- **Check sheet:** `docs/VoicingCheck.md` lists about 10 chords to play in RealGuitar Steel and Classic. You compare its fretboard with the plugin's names, and fix the table where they differ.
+
+---
+
+## 6. Architecture (planned)
+
+```
+Source/
+  PluginProcessor.*        AudioProcessor: APVTS, riff state, playback engine; silent stereo out, MIDI in/out
+  PluginEditor.*           Main window: header, toolbar, library panel, editor area; resizable
+  Parameters.*             Parameter IDs and layout (IDs never renamed)
+  model/StrokeMap.h        The 22 strokes: note number, name, row, colour group (no JUCE GUI)
+  model/Riff.*             Strokes, chord lane, key, time signature, length; ValueTree <-> model
+  model/PatternFile.*      Read/write RealGuitar pattern .mid (any PPQ, format 0/1, channels kept)
+  model/Voicing.*          Chord -> per-string pitches for note names (section 5)
+  model/Library.*          Factory + user folders, name parsing for filters, favorites
+  engine/PatternPlayer.*   Host sync / own transport, loop, chord output, note-offs, preview
+  ui/PatLookAndFeel.h      Copy of MyLFO's LfoLookAndFeel (same palette and drawing)
+  ui/StrokeGrid.*          The grid, tools, selection, drawing
+  ui/VelocityLane.*, ui/ChordLane.*, ui/PropertiesBar.*, ui/LibraryPanel.*, ui/Overview.*
+tests/                     juce::UnitTest console app (MyPatEdTests), registered with CTest
+```
+
+---
+
+## 7. Phases
+
+| Phase | Content | Done when |
+|---|---|---|
+| **0. Scaffold** | Repo, JUCE submodule, CMake presets, look and feel, empty editor in the MyLFO style, processor with MIDI in/out and silent stereo out, Stroke Map table, test project, pluginval | Builds, tests and pluginval pass. You load it in Cubase, Bitwig and Unify and route its MIDI to RealGuitar (it sends a test strum on transport start) |
+| **1. Model and files** | Riff model, read/write pattern `.mid` | Round-trip test over all 1,253 factory files: same strokes, timing and velocities |
+| **2. Playback** | Host sync, own transport, loop, chord pass-through and latch, sample-accurate output, note-offs on stop/loop/bypass, preview | A loaded factory pattern plays into RealGuitar in sync |
+| **3. Editor** | Stroke grid, tools, velocity lane, properties bar, snap/quantize, zoom/overview, undo history, shortcut keys | Patterns can be drawn and edited with mouse and keys |
+| **4. Library** | Browser for Factory / User, filters, ReadMe info, audition, previous/next, favorites, save to the user folder | Any factory pattern is found, auditioned and loaded in a few clicks |
+| **5. Chords and note names** | Chord lane, chord picker, Key/transpose, chord output, voicing model, note display, check sheet | Names match RealGuitar on the check sheet for Steel and Classic |
+| **6. Riffer extras** | Dice, humanize, swing, time stretch, drag MIDI to host, export, presets | — |
+| **7. (Optional) Melody/tab lane** | Solo-mode notes with a key-switch map you set up yourself | — |
+| **8. Release** | HTML manual, `TESTING.md` host checklist | Host checks pass |
+
+---
+
+## 8. Open questions
+
+- What RealGuitar does with pattern notes on channels 2–4 (phase 0/1 host test).
+- In Steel String, which mode plays Stroke Map notes from a MIDI track (Multi mode or Song mode) and whether a setting is needed. In Classic it's Pattern mode with **Track** pressed.
+- Whether the metronome is worth having in a silent plugin.
