@@ -29,6 +29,8 @@ juce_add_plugin(MyPatEd
 # Plugin-independent code (no GUI): shared by the plugin and the unit tests
 set(MYPATED_CORE_SOURCES
     Source/model/StrokeMap.cpp
+    Source/model/Riff.cpp
+    Source/model/PatternFile.cpp
     Source/engine/TestStrummer.cpp)
 
 target_sources(MyPatEd
@@ -67,6 +69,7 @@ if(MYPATED_BUILD_TESTS)
             tests/TestMain.cpp
             tests/StrokeMapTests.cpp
             tests/TestStrummerTests.cpp
+            tests/PatternFileTests.cpp
             ${MYPATED_CORE_SOURCES})
 
     target_include_directories(MyPatEdTests PRIVATE Source)

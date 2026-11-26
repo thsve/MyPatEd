@@ -73,7 +73,10 @@ The chord comes from notes held in RealGuitar's chord input range (its "Main zon
 - **Format:** SMF **format 1, 2 tracks** (the manual says format 0, which is wrong). Track 1 holds tempo, time signature and key; track 2 holds the notes.
 - **Resolution varies:** 480 (830 files), 120 (394), 192 (16) or 384 (13) ticks per quarter note.
 - **Content:** only Stroke Map notes 1–22, with note-off sent as note-on velocity 0. The only controller is CC7 (26 events in total).
-- **Channels:** 92% of the notes are on channel 1, and the rest are on channels 2–4. *Open: what RealGuitar does with channels 2–4. Check in phase 0/1.*
+- **Channels:** 92% of the notes are on channel 1, and the rest are on channels 2–4. RealGuitar plays strokes on all of them (tested 2026-11-26), so the channel makes no difference to the sound.
+- **Time signatures:** 4/4 (1,056 files), 3/4 (162), 6/4 (24), 6/8 (11). 21,003 strokes in total.
+- **Length:** in 461 files the end-of-track marker sits on the last note-off, not on the bar line (e.g. tick 420 of a 480-tick bar). A pattern's length is therefore its end **rounded up to whole bars**.
+- **Doubled strokes:** 16 files (BluesRock (El), BluesShuffle, JazzWaltz) have the same stroke twice at the same moment. Both copies are kept: note-offs are paired first in, first out.
 - **Names carry metadata:** `Style = meter_style_technique_feel_tempo range`, e.g. `4'4_Basic_S_8th_90-250`. `S` = strum, `P` = pick, `B` = bass and chord. These drive the browser filters.
 - Each category has a `*_ReadMe.txt`, shown as info in the browser.
 
@@ -153,8 +156,8 @@ tests/                     juce::UnitTest console app (MyPatEdTests), registered
 
 | Phase | Content | Done when |
 |---|---|---|
-| **0. Scaffold** | Repo, JUCE submodule, CMake presets, look and feel, empty editor in the MyLFO style, processor with MIDI in/out and silent stereo out, Stroke Map table, test project, pluginval | Builds, tests and pluginval pass. You load it in Cubase, Bitwig and Unify and route its MIDI to RealGuitar (it sends a test strum on transport start) |
-| **1. Model and files** | Riff model, read/write pattern `.mid` | Round-trip test over all 1,253 factory files: same strokes, timing and velocities |
+| **0. Scaffold** ✅ | Repo, JUCE submodule, CMake presets, look and feel, empty editor in the MyLFO style, processor with MIDI in/out and silent stereo out, Stroke Map table, test project, pluginval | Builds, tests and pluginval pass. You load it in Cubase, Bitwig and Unify and route its MIDI to RealGuitar (it sends a test strum on transport start) |
+| **1. Model and files** ✅ | Riff model, read/write pattern `.mid` | Round-trip test over all 1,253 factory files: same strokes, timing and velocities |
 | **2. Playback** | Host sync, own transport, loop, chord pass-through and latch, sample-accurate output, note-offs on stop/loop/bypass, preview | A loaded factory pattern plays into RealGuitar in sync |
 | **3. Editor** | Stroke grid, tools, velocity lane, properties bar, snap/quantize, zoom/overview, undo history, shortcut keys | Patterns can be drawn and edited with mouse and keys |
 | **4. Library** | Browser for Factory / User, filters, ReadMe info, audition, previous/next, favorites, save to the user folder | Any factory pattern is found, auditioned and loaded in a few clicks |
@@ -167,6 +170,12 @@ tests/                     juce::UnitTest console app (MyPatEdTests), registered
 
 ## 8. Open questions
 
-- What RealGuitar does with pattern notes on channels 2–4 (phase 0/1 host test).
-- In Steel String, which mode plays Stroke Map notes from a MIDI track (Multi mode or Song mode) and whether a setting is needed. In Classic it's Pattern mode with **Track** pressed.
 - Whether the metronome is worth having in a silent plugin.
+- Bitwig hasn't been tested yet (not available on 2026-11-26).
+
+### Answered
+- **Phase 0 host test (2026-11-26):** routing, test strum, no hanging notes, MIDI pass-through and state saving all OK in Cubase and Unify 2 (see `TESTING.md`).
+- **Steel String** plays Stroke Map notes from MIDI in both Solo and Multi mode, with no extra setting.
+- **Classic** needs Pattern mode with **Track** pressed. The manual and the phase 8 user manual should say so.
+- **Channels 2–4 in patterns (2026-11-26):** Steel String and Classic both play strokes on channels 1–4 (`docs/test-patterns/Channel test 1-4.mid`).
+  **Decision for phase 2:** playback sends every stroke on the plugin's output channel, so RealGuitar can listen on one channel. The file's channels stay in the riff and are written back on save and export. Strokes that end up identical on one channel (same note, same time) are sent once, so no note-on/note-off pair gets mixed up.

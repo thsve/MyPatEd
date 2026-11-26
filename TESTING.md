@@ -13,16 +13,39 @@ For each host:
 5. Play a chord into the plugin's track: it must reach RealGuitar (MIDI in count rises).
 6. Resize the window, save and reopen the project: the size and the Test strum setting come back.
 
+**Result 2026-11-26 (phase 0 build `966f630`):** all checks OK in Cubase and Unify 2. Bitwig was not available, so it's untested.
+
 | Check | Cubase | Bitwig | Unify 2 |
 |---|---|---|---|
-| Plugin listed as an instrument and loads | | | |
-| MIDI out reaches RealGuitar | | | |
-| Test strum plays in Steel String | | | |
-| Test strum plays in Classic | | | |
-| No hanging notes on stop / loop | | | |
-| MIDI in passes through | | | |
-| Window size and setting saved with the project | | | |
+| Plugin listed as an instrument and loads | OK | not tested | OK |
+| MIDI out reaches RealGuitar | OK | not tested | OK |
+| Test strum plays in Steel String | OK | not tested | OK |
+| Test strum plays in Classic | OK | not tested | OK |
+| No hanging notes on stop / loop | OK | not tested | OK |
+| MIDI in passes through | OK | not tested | OK |
+| Window size and setting saved with the project | OK | not tested | OK |
 
-**Also find out (open questions in PLAN.md):**
-- In **Steel String**, which mode plays the strokes from MIDI (Multi mode, or Song mode). Note any setting it needs.
-- In **Classic**, whether Pattern mode needs **Track** pressed.
+**RealGuitar modes (answered):**
+- **Steel String:** the strokes play in both **Solo** and **Multi** mode. No extra setting is needed.
+- **Classic:** Pattern mode needs **Track** pressed.
+
+## Phase 1: MIDI channels in patterns
+
+Some factory patterns put strokes on MIDI channels 2–4. This test shows whether RealGuitar plays them.
+
+The plugin isn't needed for this test. If My RG Pattern Editor is still routed to RealGuitar, switch **Test strum** off, or its own strums on channel 1 will mix with the test.
+
+1. Import `docs/test-patterns/Channel test 1-4.mid` into a MIDI track that goes to RealGuitar. It's 4 bars of full downstrums on every quarter: bar 1 on channel 1, bar 2 on channel 2, bar 3 on channel 3, bar 4 on channel 4.
+2. Hold a chord (C) on the same track, or play one in. In Classic, press **Track** in Pattern mode.
+3. Note which bars sound. If the track forces one channel, set it to "Any"/"Original" so the file's channels reach RealGuitar.
+
+**Result 2026-11-26:** the chord plays in all four bars, in both Steel String and Classic.
+
+| Bar (channel) | Steel String | Classic |
+|---|---|---|
+| 1 (ch 1) | plays | plays |
+| 2 (ch 2) | plays | plays |
+| 3 (ch 3) | plays | plays |
+| 4 (ch 4) | plays | plays |
+
+The file can be written again with `build\MyPatEdTests_artefacts\Debug\MyPatEdTests.exe --write-channel-test "<file>.mid"`.

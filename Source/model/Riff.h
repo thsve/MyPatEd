@@ -1,0 +1,66 @@
+#pragma once
+
+#include <vector>
+
+#include <juce_data_structures/juce_data_structures.h>
+
+// A riff: one RealGuitar pattern being edited. Times are in ticks of ticksPerQuarter, which divides
+// exactly into every resolution found in the factory library (120, 192, 384 and 480).
+namespace rgpe
+{
+    inline constexpr int ticksPerQuarter = 1920;
+
+    struct Stroke
+    {
+        int tick = 0;           // start
+        int length = 0;         // ticks, > 0
+        int note = 17;          // Stroke Map note 1..22
+        int velocity = 100;     // 1..127
+        int channel = 1;        // 1..16; factory files use 1..4 (see PLAN.md, open questions)
+
+        int end() const noexcept { return tick + length; }
+        bool operator== (const Stroke&) const = default;
+    };
+
+    // Controllers kept as they are (the factory library only has CC7)
+    struct ControlEvent
+    {
+        int tick = 0;
+        int channel = 1;
+        int controller = 7;
+        int value = 0;
+
+        bool operator== (const ControlEvent&) const = default;
+    };
+
+    struct Riff
+    {
+        juce::String name;
+        int timeSigNumerator = 4;
+        int timeSigDenominator = 4;
+        int lengthTicks = 4 * ticksPerQuarter;   // one bar of 4/4
+        double bpm = 120.0;                      // from the file; informational (playback follows the host)
+        bool hasKey = false;
+        int keySharpsOrFlats = 0;                // -7..7
+        bool keyIsMinor = false;
+        int sourcePpq = 0;                       // resolution of the file it came from (0 = new riff)
+
+        std::vector<Stroke> strokes;             // sorted by tick, then note
+        std::vector<ControlEvent> controls;      // sorted by tick
+
+        int barLengthTicks() const noexcept;
+        int numBars() const noexcept;            // rounded up
+        void sortEvents();
+
+        bool operator== (const Riff&) const = default;
+    };
+
+    // Plugin state: a "RIFF" ValueTree with "STROKE" and "CC" children
+    juce::ValueTree riffToValueTree (const Riff&);
+    Riff riffFromValueTree (const juce::ValueTree&);
+
+    namespace riffstate
+    {
+        inline const juce::Identifier type { "RIFF" };
+    }
+}

@@ -1,0 +1,137 @@
+#include "model/Riff.h"
+
+#include <algorithm>
+#include <tuple>
+
+namespace rgpe
+{
+    namespace
+    {
+        const juce::Identifier strokeType  { "STROKE" };
+        const juce::Identifier ccType      { "CC" };
+
+        const juce::Identifier nameId      { "name" };
+        const juce::Identifier sigNumId    { "sigNum" };
+        const juce::Identifier sigDenId    { "sigDen" };
+        const juce::Identifier lengthId    { "length" };
+        const juce::Identifier bpmId       { "bpm" };
+        const juce::Identifier hasKeyId    { "hasKey" };
+        const juce::Identifier keyId       { "key" };
+        const juce::Identifier minorId     { "minor" };
+        const juce::Identifier ppqId       { "sourcePpq" };
+
+        const juce::Identifier tickId      { "t" };
+        const juce::Identifier lenId       { "l" };
+        const juce::Identifier noteId      { "n" };
+        const juce::Identifier velId       { "v" };
+        const juce::Identifier chanId      { "c" };
+        const juce::Identifier ctrlId      { "cc" };
+        const juce::Identifier valueId     { "val" };
+    }
+
+    int Riff::barLengthTicks() const noexcept
+    {
+        const int den = juce::jmax (1, timeSigDenominator);
+        return juce::jmax (1, timeSigNumerator) * ticksPerQuarter * 4 / den;
+    }
+
+    int Riff::numBars() const noexcept
+    {
+        const int bar = barLengthTicks();
+        return juce::jmax (1, (lengthTicks + bar - 1) / bar);
+    }
+
+    void Riff::sortEvents()
+    {
+        std::stable_sort (strokes.begin(), strokes.end(), [] (const Stroke& a, const Stroke& b)
+        {
+            return std::tie (a.tick, a.note, a.channel) < std::tie (b.tick, b.note, b.channel);
+        });
+
+        std::stable_sort (controls.begin(), controls.end(), [] (const ControlEvent& a, const ControlEvent& b)
+        {
+            return a.tick < b.tick;
+        });
+    }
+
+    juce::ValueTree riffToValueTree (const Riff& riff)
+    {
+        juce::ValueTree v (riffstate::type);
+        v.setProperty (nameId, riff.name, nullptr)
+         .setProperty (sigNumId, riff.timeSigNumerator, nullptr)
+         .setProperty (sigDenId, riff.timeSigDenominator, nullptr)
+         .setProperty (lengthId, riff.lengthTicks, nullptr)
+         .setProperty (bpmId, riff.bpm, nullptr)
+         .setProperty (hasKeyId, riff.hasKey, nullptr)
+         .setProperty (keyId, riff.keySharpsOrFlats, nullptr)
+         .setProperty (minorId, riff.keyIsMinor, nullptr)
+         .setProperty (ppqId, riff.sourcePpq, nullptr);
+
+        for (const auto& s : riff.strokes)
+        {
+            juce::ValueTree c (strokeType);
+            c.setProperty (tickId, s.tick, nullptr)
+             .setProperty (lenId, s.length, nullptr)
+             .setProperty (noteId, s.note, nullptr)
+             .setProperty (velId, s.velocity, nullptr)
+             .setProperty (chanId, s.channel, nullptr);
+            v.appendChild (c, nullptr);
+        }
+
+        for (const auto& e : riff.controls)
+        {
+            juce::ValueTree c (ccType);
+            c.setProperty (tickId, e.tick, nullptr)
+             .setProperty (chanId, e.channel, nullptr)
+             .setProperty (ctrlId, e.controller, nullptr)
+             .setProperty (valueId, e.value, nullptr);
+            v.appendChild (c, nullptr);
+        }
+
+        return v;
+    }
+
+    Riff riffFromValueTree (const juce::ValueTree& v)
+    {
+        Riff r;
+
+        if (! v.hasType (riffstate::type))
+            return r;
+
+        r.name               = v.getProperty (nameId, {}).toString();
+        r.timeSigNumerator   = juce::jlimit (1, 32, (int) v.getProperty (sigNumId, 4));
+        r.timeSigDenominator = juce::jlimit (1, 32, (int) v.getProperty (sigDenId, 4));
+        r.lengthTicks        = juce::jmax (1, (int) v.getProperty (lengthId, r.barLengthTicks()));
+        r.bpm                = (double) v.getProperty (bpmId, 120.0);
+        r.hasKey             = (bool) v.getProperty (hasKeyId, false);
+        r.keySharpsOrFlats   = juce::jlimit (-7, 7, (int) v.getProperty (keyId, 0));
+        r.keyIsMinor         = (bool) v.getProperty (minorId, false);
+        r.sourcePpq          = (int) v.getProperty (ppqId, 0);
+
+        for (const auto& c : v)
+        {
+            if (c.hasType (strokeType))
+            {
+                Stroke s;
+                s.tick     = juce::jmax (0, (int) c.getProperty (tickId, 0));
+                s.length   = juce::jmax (1, (int) c.getProperty (lenId, ticksPerQuarter / 4));
+                s.note     = (int) c.getProperty (noteId, 17);
+                s.velocity = juce::jlimit (1, 127, (int) c.getProperty (velId, 100));
+                s.channel  = juce::jlimit (1, 16, (int) c.getProperty (chanId, 1));
+                r.strokes.push_back (s);
+            }
+            else if (c.hasType (ccType))
+            {
+                ControlEvent e;
+                e.tick       = juce::jmax (0, (int) c.getProperty (tickId, 0));
+                e.channel    = juce::jlimit (1, 16, (int) c.getProperty (chanId, 1));
+                e.controller = juce::jlimit (0, 127, (int) c.getProperty (ctrlId, 7));
+                e.value      = juce::jlimit (0, 127, (int) c.getProperty (valueId, 0));
+                r.controls.push_back (e);
+            }
+        }
+
+        r.sortEvents();
+        return r;
+    }
+}
