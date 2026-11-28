@@ -1,0 +1,406 @@
+#include "model/RiffEdit.h"
+
+#include <algorithm>
+#include <cmath>
+#include <numeric>
+#include <tuple>
+
+#include "model/StrokeMap.h"
+
+namespace rgpe
+{
+    //==========================================================================
+    void EditableRiff::normalise()
+    {
+        selected.resize (riff.strokes.size(), 0);
+        const int L = juce::jmax (1, riff.lengthTicks);
+
+        std::vector<std::pair<Stroke, char>> items;
+        items.reserve (riff.strokes.size());
+
+        for (size_t i = 0; i < riff.strokes.size(); ++i)
+        {
+            auto s = riff.strokes[i];
+            s.tick = juce::jmax (0, s.tick);
+
+            if (s.tick >= L || ! isStrokeNote (s.note))
+                continue;   // outside the pattern
+
+            s.length = juce::jlimit (1, L - s.tick, s.length);
+            s.velocity = juce::jlimit (1, 127, s.velocity);
+            s.channel = juce::jlimit (1, 16, s.channel);
+            items.emplace_back (s, selected[i]);
+        }
+
+        std::stable_sort (items.begin(), items.end(), [] (const auto& a, const auto& b)
+        {
+            return std::tie (a.first.tick, a.first.note, a.first.channel) < std::tie (b.first.tick, b.first.note, b.first.channel);
+        });
+
+        riff.strokes.clear();
+        selected.clear();
+
+        for (const auto& [s, sel] : items)
+        {
+            riff.strokes.push_back (s);
+            selected.push_back (sel);
+        }
+    }
+
+    int EditableRiff::numSelected() const noexcept
+    {
+        return (int) std::count_if (selected.begin(), selected.end(), [] (char c) { return c != 0; });
+    }
+
+    std::vector<int> EditableRiff::selectedIndices() const
+    {
+        std::vector<int> v;
+        for (size_t i = 0; i < selected.size(); ++i)
+            if (selected[i])
+                v.push_back ((int) i);
+        return v;
+    }
+
+    void EditableRiff::selectAll (bool shouldSelect)
+    {
+        selected.assign (riff.strokes.size(), shouldSelect ? 1 : 0);
+    }
+
+    void EditableRiff::selectOnly (int index)
+    {
+        selectAll (false);
+        if (index >= 0 && index < (int) selected.size())
+            selected[(size_t) index] = 1;
+    }
+
+    void EditableRiff::setRiffKeepSelectionIfSameSize (const Riff& r)
+    {
+        const bool same = r.strokes.size() == riff.strokes.size();
+        riff = r;
+
+        if (! same)
+            selectAll (false);
+        else
+            selected.resize (riff.strokes.size(), 0);
+    }
+
+    //==========================================================================
+    namespace edit
+    {
+        int snapTick (int tick, int grid) noexcept
+        {
+            if (grid <= 1)
+                return tick;
+
+            return (int) std::floor ((double) tick / grid + 0.5) * grid;
+        }
+
+        int noteForRow (int row, bool showRareRows) noexcept
+        {
+            int r = 0;
+            for (const auto& s : strokesInRowOrder())
+            {
+                if (s.rareRow && ! showRareRows)
+                    continue;
+
+                if (r++ == row)
+                    return s.note;
+            }
+
+            return -1;
+        }
+
+        int addStroke (EditableRiff& e, Stroke s)
+        {
+            e.selectAll (false);
+            e.riff.strokes.push_back (s);
+            e.selected.push_back (1);
+            e.normalise();
+
+            const auto sel = e.selectedIndices();
+            return sel.empty() ? -1 : sel.front();
+        }
+
+        void deleteSelected (EditableRiff& e)
+        {
+            for (size_t i = e.riff.strokes.size(); i-- > 0;)
+            {
+                if (e.selected[i])
+                {
+                    e.riff.strokes.erase (e.riff.strokes.begin() + (long) i);
+                    e.selected.erase (e.selected.begin() + (long) i);
+                }
+            }
+        }
+
+        void deleteStroke (EditableRiff& e, int index)
+        {
+            if (index < 0 || index >= (int) e.riff.strokes.size())
+                return;
+
+            e.riff.strokes.erase (e.riff.strokes.begin() + index);
+            e.selected.erase (e.selected.begin() + index);
+        }
+
+        EditableRiff moved (const EditableRiff& start, int anchor, int deltaTicks, int deltaRows, int grid, bool showRareRows)
+        {
+            auto result = start;
+            const auto sel = start.selectedIndices();
+
+            if (sel.empty())
+                return result;
+
+            if (anchor < 0 || anchor >= (int) start.riff.strokes.size() || ! start.selected[(size_t) anchor])
+                anchor = sel.front();
+
+            const int L = start.riff.lengthTicks;
+            const auto& a = start.riff.strokes[(size_t) anchor];
+
+            // Time: the anchor snaps to the grid; the group stays inside the pattern
+            int dt = deltaTicks == 0 ? 0 : snapTick (a.tick + deltaTicks, grid) - a.tick;
+            int minStart = L, maxStart = 0;
+
+            for (auto i : sel)
+            {
+                minStart = juce::jmin (minStart, start.riff.strokes[(size_t) i].tick);
+                maxStart = juce::jmax (maxStart, start.riff.strokes[(size_t) i].tick);
+            }
+
+            dt = juce::jlimit (-minStart, L - 1 - maxStart, dt);
+
+            // Rows: the group keeps its shape, so the delta is limited by the outermost strokes
+            const int rows = numRows (showRareRows);
+            int dr = deltaRows;
+
+            for (auto i : sel)
+            {
+                const int row = rowForNote (start.riff.strokes[(size_t) i].note, showRareRows);
+                if (row >= 0)
+                    dr = juce::jlimit (-row, rows - 1 - row, dr);
+            }
+
+            for (auto i : sel)
+            {
+                auto& s = result.riff.strokes[(size_t) i];
+                s.tick += dt;
+
+                if (dr != 0)
+                    if (const int row = rowForNote (s.note, showRareRows); row >= 0)
+                        s.note = noteForRow (row + dr, showRareRows);
+            }
+
+            result.normalise();
+            return result;
+        }
+
+        EditableRiff resized (const EditableRiff& start, int anchor, int deltaTicks, int grid, int minLength)
+        {
+            auto result = start;
+            const auto sel = start.selectedIndices();
+
+            if (sel.empty())
+                return result;
+
+            if (anchor < 0 || anchor >= (int) start.riff.strokes.size() || ! start.selected[(size_t) anchor])
+                anchor = sel.front();
+
+            const auto& a = start.riff.strokes[(size_t) anchor];
+            const int newEnd = juce::jmax (a.tick + juce::jmax (1, minLength), snapTick (a.end() + deltaTicks, grid));
+            const int dl = newEnd - a.end();
+
+            for (auto i : sel)
+            {
+                auto& s = result.riff.strokes[(size_t) i];
+                s.length = juce::jmax (juce::jmax (1, minLength), s.length + dl);
+            }
+
+            result.normalise();
+            return result;
+        }
+
+        void duplicateSelectionInPlace (EditableRiff& e)
+        {
+            const auto sel = e.selectedIndices();
+            e.selectAll (false);
+
+            for (auto i : sel)
+            {
+                e.riff.strokes.push_back (e.riff.strokes[(size_t) i]);
+                e.selected.push_back (1);
+            }
+
+            e.normalise();
+        }
+
+        void duplicateSelection (EditableRiff& e, int grid)
+        {
+            const auto sel = e.selectedIndices();
+            if (sel.empty())
+                return;
+
+            int minStart = e.riff.lengthTicks, maxEnd = 0;
+            for (auto i : sel)
+            {
+                minStart = juce::jmin (minStart, e.riff.strokes[(size_t) i].tick);
+                maxEnd = juce::jmax (maxEnd, e.riff.strokes[(size_t) i].end());
+            }
+
+            int span = maxEnd - minStart;
+            if (grid > 1)
+                span = (span + grid - 1) / grid * grid;
+
+            e.selectAll (false);
+
+            for (auto i : sel)
+            {
+                auto s = e.riff.strokes[(size_t) i];
+                s.tick += span;
+                e.riff.strokes.push_back (s);
+                e.selected.push_back (1);
+            }
+
+            e.normalise();   // copies past the end are dropped
+        }
+
+        std::vector<Stroke> copySelection (const EditableRiff& e)
+        {
+            std::vector<Stroke> clip;
+            const auto sel = e.selectedIndices();
+
+            if (sel.empty())
+                return clip;
+
+            const int base = e.riff.strokes[(size_t) sel.front()].tick;   // sorted: the first is the earliest
+            for (auto i : sel)
+            {
+                auto s = e.riff.strokes[(size_t) i];
+                s.tick -= base;
+                clip.push_back (s);
+            }
+
+            return clip;
+        }
+
+        void paste (EditableRiff& e, const std::vector<Stroke>& clip, int atTick)
+        {
+            if (clip.empty())
+                return;
+
+            e.selectAll (false);
+
+            for (auto s : clip)
+            {
+                s.tick += juce::jmax (0, atTick);
+                e.riff.strokes.push_back (s);
+                e.selected.push_back (1);
+            }
+
+            e.normalise();
+        }
+
+        void quantizeStarts (EditableRiff& e, int grid)
+        {
+            for (auto i : e.selectedIndices())
+            {
+                auto& s = e.riff.strokes[(size_t) i];
+                s.tick = juce::jlimit (0, juce::jmax (0, e.riff.lengthTicks - 1), snapTick (s.tick, grid));
+            }
+
+            e.normalise();
+        }
+
+        void quantizeEnds (EditableRiff& e, int grid)
+        {
+            for (auto i : e.selectedIndices())
+            {
+                auto& s = e.riff.strokes[(size_t) i];
+                int end = snapTick (s.end(), grid);
+
+                if (end <= s.tick)
+                    end = s.tick + juce::jmax (1, grid);
+
+                s.length = end - s.tick;
+            }
+
+            e.normalise();
+        }
+
+        void changeVelocity (EditableRiff& e, int delta)
+        {
+            for (auto i : e.selectedIndices())
+            {
+                auto& s = e.riff.strokes[(size_t) i];
+                s.velocity = juce::jlimit (1, 127, s.velocity + delta);
+            }
+        }
+
+        void setVelocity (EditableRiff& e, int velocity)
+        {
+            for (auto i : e.selectedIndices())
+                e.riff.strokes[(size_t) i].velocity = juce::jlimit (1, 127, velocity);
+        }
+
+        void setLength (EditableRiff& e, int length)
+        {
+            for (auto i : e.selectedIndices())
+                e.riff.strokes[(size_t) i].length = juce::jmax (1, length);
+
+            e.normalise();
+        }
+
+        void setStart (EditableRiff& e, int tick)
+        {
+            const auto sel = e.selectedIndices();
+            if (sel.size() != 1)
+                return;
+
+            e.riff.strokes[(size_t) sel.front()].tick = juce::jlimit (0, juce::jmax (0, e.riff.lengthTicks - 1), tick);
+            e.normalise();
+        }
+
+        void setNote (EditableRiff& e, int note)
+        {
+            if (! isStrokeNote (note))
+                return;
+
+            for (auto i : e.selectedIndices())
+                e.riff.strokes[(size_t) i].note = note;
+
+            e.normalise();
+        }
+
+        void moveRows (EditableRiff& e, int deltaRows, bool showRareRows)
+        {
+            e = moved (e, -1, 0, deltaRows, 1, showRareRows);
+        }
+
+        int neighbourOnRow (const EditableRiff& e, int index, int direction)
+        {
+            if (index < 0 || index >= (int) e.riff.strokes.size())
+                return e.riff.strokes.empty() ? -1 : 0;
+
+            const int note = e.riff.strokes[(size_t) index].note;
+
+            for (int i = index + direction; i >= 0 && i < (int) e.riff.strokes.size(); i += direction)
+                if (e.riff.strokes[(size_t) i].note == note)
+                    return i;
+
+            return -1;
+        }
+
+        void setBars (EditableRiff& e, int bars)
+        {
+            e.riff.lengthTicks = juce::jlimit (1, 64, bars) * e.riff.barLengthTicks();
+            e.normalise();
+        }
+
+        void setTimeSignature (EditableRiff& e, int numerator, int denominator)
+        {
+            const int bars = e.riff.numBars();
+            e.riff.timeSigNumerator = juce::jlimit (1, 32, numerator);
+            e.riff.timeSigDenominator = juce::jlimit (1, 32, denominator);
+            e.riff.lengthTicks = bars * e.riff.barLengthTicks();
+            e.normalise();
+        }
+    }
+}

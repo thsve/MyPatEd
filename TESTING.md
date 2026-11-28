@@ -85,3 +85,39 @@ Setup as in phase 0: the plugin on an instrument track, its MIDI out to RealGuit
 | 10 Bypass while playing | OK | OK | OK | OK |
 | 11 Saved with the project | OK | OK | OK | OK |
 | 12 3/4 and 6/8 patterns | OK | OK | OK | OK |
+
+## Phase 3a: editing
+
+Steel String is enough for these (editing doesn't depend on the RealGuitar edition). Some hosts take keys for themselves: click in the grid first so the plugin has the keyboard. Note any key that does nothing.
+
+1. **Window:** it opens at 1100 × 680 the first time (not at the minimum size). Resize it; reopen: the size comes back.
+2. **Draw:** press 6 (or click Draw). Click cells: strokes appear and you hear them (hold a chord). Drag right while drawing: the length follows the snap. Double-click an empty cell with Select: draws too.
+3. **Select and move:** press 1. Click a stroke: it's outlined and the properties bar shows it. Drag it: it moves on the grid and to other rows. Alt-drag copies it. Shift-drag changes only the row. Drag a box around several strokes and move them together.
+4. **Resize:** drag a stroke's right edge.
+5. **Erase:** press 5, click and drag over strokes.
+6. **Properties bar:** with a stroke selected, change the stroke type, type a start (e.g. `2.3.1`), a length (`1/8.`, `1/8T`, `3/16`), a velocity. Drag the boxes up/down.
+7. **Undo:** Ctrl+Z steps back through the edits, Ctrl+Shift+Z (or Ctrl+Y) forward. Close and reopen the window: undo still works.
+8. **Keys:** Delete, Ctrl+A, Ctrl+C / Ctrl+V (pastes at the triangle in the ruler), Ctrl+D, arrows (Up/Down row, Left/Right next stroke, Shift+Left/Right move), Ctrl+Up/Down velocity, Q / Alt+Q, J, H / G zoom, Esc.
+9. **Zoom and scroll:** Ctrl+wheel zooms at the mouse, the wheel and the scroll bar scroll.
+10. **Pattern:** change the number of bars and the time signature. New starts an empty pattern (Ctrl+Z brings the old one back).
+11. **Save As:** saves to `Documents\MyPatEd\Patterns`, and the pattern takes the file's name. Load the saved file in **RealGuitar's own Pattern Manager** (or onto a MIDI track): it plays the same.
+12. **While playing:** edit while the host plays: the playback follows the edits, no hanging notes.
+13. **Saved with the project:** save and reopen the project: the edited pattern comes back.
+
+**Result 2026-11-28:** all checks passed in Cubase and Unify 2 with Steel String. All keys work.
+
+| Check | Cubase | Unify 2 |
+|---|---|---|
+| 1 Window size | OK | OK |
+| 2 Draw | OK | OK |
+| 3 Select and move (incl. Alt / Shift drag, box) | OK | OK |
+| 4 Resize | OK | OK |
+| 5 Erase | OK | OK |
+| 6 Properties bar | OK | OK |
+| 7 Undo / redo | OK | OK |
+| 8 Keys (note any that don't work) | OK | OK |
+| 9 Zoom and scroll | OK | OK |
+| 10 Bars, time signature, New | OK | OK |
+| 11 Save As, plays in RealGuitar | OK | OK |
+| 12 Editing while playing | OK | OK |
+| 13 Saved with the project | OK | OK |

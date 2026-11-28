@@ -5,33 +5,17 @@
 #include "Parameters.h"
 #include "model/StrokeMap.h"
 
+using namespace rgpe;
+
+std::vector<Stroke> MyPatEdAudioProcessorEditor::clipboard;
+
 namespace
 {
-    juce::Colour colourFor (rgpe::StrokeGroup group)
-    {
-        using G = rgpe::StrokeGroup;
-
-        switch (group)
-        {
-            case G::full:     return palette::strokeFull;
-            case G::slide:    return palette::strokeFull.darker (0.25f);
-            case G::muted:    return palette::strokeMuted;
-            case G::mutedTop: return palette::strokeMuted.darker (0.25f);
-            case G::slow:     return palette::strokeSlow;
-            case G::top:      return palette::strokeTop;
-            case G::topSlide: return palette::strokeTop.darker (0.25f);
-            case G::string:   return palette::strokeString;
-            case G::bass:     return palette::strokeBass;
-        }
-
-        return palette::text;
-    }
-
     void drawPlaceholder (juce::Graphics& g, juce::Rectangle<int> area, const juce::String& text)
     {
         g.setColour (palette::textDim);
         g.setFont (juce::FontOptions (13.0f));
-        g.drawFittedText (text, area, juce::Justification::centred, 3);
+        g.drawFittedText (text, area, juce::Justification::centred, 4);
     }
 
     const juce::File factoryLibraryFolder { "C:\\Program Files (x86)\\MusicLab\\RealGuitar 6\\Loops\\Pattern Library" };
@@ -41,31 +25,35 @@ namespace
         return juce::String (bars) + (bars == 1 ? " bar" : " bars");
     }
 
-    // The stroke shown in a grid row
-    const rgpe::StrokeInfo* strokeForRow (int row, bool showRare)
-    {
-        int r = 0;
-        for (const auto& s : rgpe::strokesInRowOrder())
-        {
-            if (s.rareRow && ! showRare)
-                continue;
-            if (r++ == row)
-                return &s;
-        }
-        return nullptr;
-    }
+    struct SnapChoice { int id; const char* name; int ticks; };
+    const SnapChoice snapChoices[] = {
+        { 1, "Snap off", 1 },
+        { 2, "1/4", 1920 }, { 3, "1/8", 960 }, { 4, "1/16", 480 }, { 5, "1/32", 240 },
+        { 6, "1/4T", 1280 }, { 7, "1/8T", 640 }, { 8, "1/16T", 320 },
+    };
+
+    const juce::StringArray timeSignatures { "2/4", "3/4", "4/4", "5/4", "6/4", "7/4", "3/8", "6/8", "9/8", "12/8" };
+    const int barChoices[] = { 1, 2, 3, 4, 5, 6, 7, 8, 12, 16, 24, 32 };
 }
 
 MyPatEdAudioProcessorEditor::MyPatEdAudioProcessorEditor (MyPatEdAudioProcessor& p)
-    : AudioProcessorEditor (&p), processor (p)
+    : AudioProcessorEditor (&p), processor (p), ctx (p), properties (ctx), grid (ctx)
 {
     setLookAndFeel (&lookAndFeel);
-    namespace ids = rgpe::params;
+    setWantsKeyboardFocus (true);
+    namespace ids = params;
 
-    loadButton.setTooltip ("Load a pattern (.mid) - RealGuitar's factory library or your own");
+    // ---- Header
+    newButton.setTooltip ("Start a new, empty pattern (Ctrl+Z brings the old one back)");
+    newButton.onClick = [this] { newPattern(); };
+    loadButton.setTooltip ("Load a pattern (.mid): RealGuitar's factory library or your own");
     loadButton.onClick = [this] { chooseAndLoadPattern(); };
-    addAndMakeVisible (loadButton);
+    saveButton.setTooltip ("Save the pattern as a .mid file in RealGuitar's format (Documents\\MyPatEd\\Patterns)");
+    saveButton.onClick = [this] { chooseAndSavePattern(); };
+    for (auto* b : { &newButton, &loadButton, &saveButton })
+        addAndMakeVisible (*b);
 
+    // ---- Transport
     playButton.setClickingTogglesState (true);
     playButton.setTooltip ("Play the pattern with the plugin's own transport (when the host isn't playing, or Sync is off)");
     playButton.onClick = [this] { processor.setOwnPlay (playButton.getToggleState()); };
@@ -97,15 +85,106 @@ MyPatEdAudioProcessorEditor::MyPatEdAudioProcessorEditor (MyPatEdAudioProcessor&
     speedAttachment   = std::make_unique<ComboAttachment> (state, ids::speed, speedBox);
     channelAttachment = std::make_unique<ComboAttachment> (state, ids::outChannel, channelBox);
 
+    // ---- Pattern tool row
+    selectTool.setTooltip ("Select (1): click, Ctrl-click, drag a box; drag to move, Alt-drag copies, "
+                           "Shift-drag changes the row only, drag the right edge to resize. Double-click draws");
+    drawTool.setTooltip ("Draw (6): click a cell to add a stroke, drag right to set its length");
+    eraseTool.setTooltip ("Erase (5): click or drag over strokes");
+    for (auto* b : { &selectTool, &drawTool, &eraseTool })
+    {
+        b->setClickingTogglesState (true);
+        b->setRadioGroupId (1001);
+        addAndMakeVisible (*b);
+    }
+    selectTool.onClick = [this] { setTool (Tool::select); };
+    drawTool.onClick   = [this] { setTool (Tool::draw); };
+    eraseTool.onClick  = [this] { setTool (Tool::erase); };
+    selectTool.setToggleState (true, juce::dontSendNotification);
+
+    for (const auto& c : snapChoices)
+        snapBox.addItem (c.name, c.id);
+    snapBox.setSelectedId (4, juce::dontSendNotification);
+    snapBox.setTooltip ("Snap to grid (J toggles). Also the step for Q (quantize) and Shift+Left/Right");
+    snapBox.onChange = [this]
+    {
+        for (const auto& c : snapChoices)
+            if (c.id == snapBox.getSelectedId())
+            {
+                ctx.settings.snapOn = c.ticks > 1;
+                if (c.ticks > 1)
+                    ctx.settings.gridTicks = c.ticks;
+            }
+        grid.repaint();
+    };
+    addAndMakeVisible (snapBox);
+
+    newVelocityBox.setSliderStyle (juce::Slider::LinearBarVertical);
+    newVelocityBox.setTextBoxStyle (juce::Slider::TextBoxAbove, false, 100, 20);
+    newVelocityBox.setRange (1.0, 127.0, 1.0);
+    newVelocityBox.setValue (ctx.settings.defaultVelocity, juce::dontSendNotification);
+    newVelocityBox.setMouseDragSensitivity (400);
+    newVelocityBox.textFromValueFunction = [] (double v) { return "New vel " + juce::String ((int) v); };
+    newVelocityBox.valueFromTextFunction = [] (const juce::String& t) { return (double) t.retainCharacters ("0123456789").getIntValue(); };
+    newVelocityBox.setTooltip ("Velocity of new strokes. Shift+V gives it to the selected strokes");
+    newVelocityBox.onValueChange = [this] { ctx.settings.defaultVelocity = (int) newVelocityBox.getValue(); };
+    newVelocityBox.updateText();
+    addAndMakeVisible (newVelocityBox);
+
+    for (auto b : barChoices)
+        barsBox.addItem (barText (b), b);
+    barsBox.setTooltip ("Pattern length. Strokes past the end are removed (Ctrl+Z brings them back)");
+    barsBox.onChange = [this]
+    {
+        if (updatingControls || barsBox.getSelectedId() <= 0)
+            return;
+        const int bars = barsBox.getSelectedId();
+        ctx.apply ("Pattern length", [bars] (EditableRiff& e) { edit::setBars (e, bars); });
+    };
+    addAndMakeVisible (barsBox);
+
+    sigBox.addItemList (timeSignatures, 1);
+    sigBox.setTooltip ("Time signature of the pattern (the number of bars is kept)");
+    sigBox.onChange = [this]
+    {
+        if (updatingControls || sigBox.getSelectedId() <= 0)
+            return;
+        const auto sig = timeSignatures[sigBox.getSelectedId() - 1];
+        const int num = sig.upToFirstOccurrenceOf ("/", false, false).getIntValue();
+        const int den = sig.fromFirstOccurrenceOf ("/", false, false).getIntValue();
+        ctx.apply ("Time signature", [num, den] (EditableRiff& e) { edit::setTimeSignature (e, num, den); });
+    };
+    addAndMakeVisible (sigBox);
+
     moreRowsButton.setClickingTogglesState (true);
     moreRowsButton.setTooltip ("Show the rarely used strokes: muted top strums and the 'semitones lower' slide strums");
-    moreRowsButton.onClick = [this] { resized(); repaint (patternArea); };
+    moreRowsButton.onClick = [this]
+    {
+        ctx.settings.showRareRows = moreRowsButton.getToggleState();
+        grid.riffChanged();
+    };
     addAndMakeVisible (moreRowsButton);
 
+    // ---- Editor parts
+    addAndMakeVisible (properties);
+    addAndMakeVisible (grid);
+    scrollBar.addListener (this);
+    scrollBar.setAutoHide (false);
+    scrollBar.setColour (juce::ScrollBar::thumbColourId, palette::panelLight.brighter (0.35f));
+    scrollBar.setColour (juce::ScrollBar::trackColourId, palette::well);
+    addAndMakeVisible (scrollBar);
+    grid.onViewChanged = [this]
+    {
+        scrollBar.setRangeLimits (0.0, (double) juce::jmax (1, ctx.working.riff.lengthTicks), juce::dontSendNotification);
+        scrollBar.setCurrentRange (grid.getViewStart(), grid.getViewLength(), juce::dontSendNotification);
+    };
+
+    ctx.onChanged = [this] { riffOrSelectionChanged(); };
+    riffOrSelectionChanged();
+
+    // Read the saved size first: setResizeLimits resizes (and resized() saves the size)
+    const auto saved = processor.getEditorSize();
     setResizable (true, true);
     setResizeLimits (minWidth, minHeight, 2400, 1600);
-
-    const auto saved = processor.getEditorSize();
     setSize (saved.x >= minWidth ? saved.x : defaultWidth, saved.y >= minHeight ? saved.y : defaultHeight);
 
     startTimerHz (30);
@@ -114,10 +193,74 @@ MyPatEdAudioProcessorEditor::MyPatEdAudioProcessorEditor (MyPatEdAudioProcessor&
 MyPatEdAudioProcessorEditor::~MyPatEdAudioProcessorEditor()
 {
     stopTimer();
+    scrollBar.removeListener (this);
     setLookAndFeel (nullptr);
 }
 
 //==============================================================================
+void MyPatEdAudioProcessorEditor::setTool (Tool tool)
+{
+    ctx.settings.tool = tool;
+    selectTool.setToggleState (tool == Tool::select, juce::dontSendNotification);
+    drawTool.setToggleState (tool == Tool::draw, juce::dontSendNotification);
+    eraseTool.setToggleState (tool == Tool::erase, juce::dontSendNotification);
+}
+
+void MyPatEdAudioProcessorEditor::riffOrSelectionChanged()
+{
+    grid.riffChanged();
+    properties.update();
+    updatePatternControls();
+    repaint (headerArea);
+}
+
+void MyPatEdAudioProcessorEditor::updatePatternControls()
+{
+    const juce::ScopedValueSetter<bool> guard (updatingControls, true);
+    const auto& riff = ctx.working.riff;
+
+    const int bars = riff.numBars();
+    if (barsBox.indexOfItemId (bars) >= 0 && riff.lengthTicks % riff.barLengthTicks() == 0)
+        barsBox.setSelectedId (bars, juce::dontSendNotification);
+    else
+        barsBox.setText (barText (bars), juce::dontSendNotification);
+
+    const auto sig = juce::String (riff.timeSigNumerator) + "/" + juce::String (riff.timeSigDenominator);
+    if (const int i = timeSignatures.indexOf (sig); i >= 0)
+        sigBox.setSelectedId (i + 1, juce::dontSendNotification);
+    else
+        sigBox.setText (sig, juce::dontSendNotification);
+
+    int hidden = 0;
+    for (const auto& s : riff.strokes)
+        if (const auto* info = findStroke (s.note); info != nullptr && info->rareRow)
+            ++hidden;
+
+    moreRowsButton.setButtonText (hidden > 0 ? "More rows (" + juce::String (hidden) + ")" : juce::String ("More rows"));
+}
+
+void MyPatEdAudioProcessorEditor::scrollBarMoved (juce::ScrollBar*, double newRangeStart)
+{
+    grid.setViewStart (newRangeStart);
+}
+
+//==============================================================================
+void MyPatEdAudioProcessorEditor::newPattern()
+{
+    const auto before = ctx.working.riff;
+    Riff fresh;
+    fresh.timeSigNumerator = before.timeSigNumerator;
+    fresh.timeSigDenominator = before.timeSigDenominator;
+    fresh.lengthTicks = fresh.barLengthTicks();
+    fresh.bpm = before.bpm;
+
+    ctx.working.riff = fresh;
+    ctx.working.selectAll (false);
+    ctx.commit ("New pattern", before);
+    grid.zoomToFit();
+    properties.setMessage ("New pattern: draw strokes with the Draw tool (6), or double-click a cell.", false);
+}
+
 void MyPatEdAudioProcessorEditor::chooseAndLoadPattern()
 {
     auto start = processor.getLastFolder();
@@ -137,41 +280,222 @@ void MyPatEdAudioProcessorEditor::chooseAndLoadPattern()
 
         if (result.ok)
         {
-            const auto& r = processor.getRiff();
-            message = "Loaded " + r.name + ":  " + juce::String (r.timeSigNumerator) + "/" + juce::String (r.timeSigDenominator)
-                    + ",  " + barText (r.numBars()) + ",  " + juce::String ((int) r.strokes.size()) + " strokes";
+            ctx.syncFromProcessor();
+            ctx.working.selectAll (false);
+            grid.zoomToFit();
+            ctx.changed();
+
+            const auto& r = ctx.working.riff;
+            juce::String msg = "Loaded " + r.name + ":  " + juce::String (r.timeSigNumerator) + "/" + juce::String (r.timeSigDenominator)
+                             + ",  " + barText (r.numBars()) + ",  " + juce::String ((int) r.strokes.size()) + " strokes";
             if (! result.warnings.isEmpty())
-                message << ".  " << result.warnings.joinIntoString ("  ");
-            messageIsError = false;
+                msg << ".  " << result.warnings.joinIntoString ("  ");
+            properties.setMessage (msg, false);
         }
         else
         {
-            message = file.getFileName() + ": " + result.error;
-            messageIsError = true;
+            properties.setMessage (file.getFileName() + ": " + result.error, true);
         }
-
-        repaint();
     });
 }
 
-void MyPatEdAudioProcessorEditor::updateMoreRowsButton()
+void MyPatEdAudioProcessorEditor::chooseAndSavePattern()
 {
-    int hidden = 0;
-    for (const auto& s : processor.getRiff().strokes)
-        if (const auto* info = rgpe::findStroke (s.note); info != nullptr && info->rareRow)
-            ++hidden;
+    auto folder = MyPatEdAudioProcessor::userPatternFolder();
+    folder.createDirectory();
 
-    moreRowsButton.setButtonText (hidden > 0 ? "More rows (" + juce::String (hidden) + ")" : juce::String ("More rows"));
+    const auto& riff = ctx.working.riff;
+    const auto name = juce::File::createLegalFileName (riff.name.isNotEmpty() ? riff.name : juce::String ("My pattern"));
+
+    chooser = std::make_unique<juce::FileChooser> ("Save the pattern", folder.getChildFile (name + ".mid"), "*.mid");
+    chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
+                              | juce::FileBrowserComponent::warnAboutOverwriting,
+                          [this] (const juce::FileChooser& fc)
+    {
+        auto file = fc.getResult();
+        if (file == juce::File())
+            return;
+
+        if (! file.hasFileExtension ("mid;midi"))
+            file = file.withFileExtension ("mid");
+
+        if (file.isAChildOf (factoryLibraryFolder))
+        {
+            properties.setMessage ("The factory library is read-only. Save your patterns in Documents\\MyPatEd\\Patterns.", true);
+            return;
+        }
+
+        if (processor.savePatternFile (file))
+        {
+            ctx.syncFromProcessor();
+            ctx.changed();
+            properties.setMessage ("Saved " + file.getFullPathName(), false);
+        }
+        else
+        {
+            properties.setMessage ("Couldn't save " + file.getFullPathName(), true);
+        }
+    });
 }
 
+void MyPatEdAudioProcessorEditor::undo (bool redo)
+{
+    auto& um = processor.getUndoManager();
+    const bool done = redo ? um.redo() : um.undo();
+
+    if (done && ctx.syncFromProcessor())
+        ctx.changed();
+}
+
+//==============================================================================
+bool MyPatEdAudioProcessorEditor::keyPressed (const juce::KeyPress& key)
+{
+    using KP = juce::KeyPress;
+    const auto mods = key.getModifiers();
+    const int code = key.getKeyCode();
+    const bool ctrl = mods.isCommandDown() || mods.isCtrlDown();
+    const bool shift = mods.isShiftDown();
+    const bool alt = mods.isAltDown();
+    auto& w = ctx.working;
+    const auto& s = ctx.settings;
+    const int stepTicks = s.gridTicks;   // Shift+Left/Right move by the snap value, also with snap off
+
+    if (ctrl && code == 'Z') { undo (shift); return true; }
+    if (ctrl && code == 'Y') { undo (true); return true; }
+
+    if (ctrl && code == 'A') { w.selectAll (true); ctx.selectionChanged(); return true; }
+
+    if (ctrl && code == 'C') { clipboard = edit::copySelection (w); return true; }
+
+    if (ctrl && code == 'X')
+    {
+        clipboard = edit::copySelection (w);
+        ctx.apply ("Cut", [] (EditableRiff& e) { edit::deleteSelected (e); });
+        return true;
+    }
+
+    if (ctrl && code == 'V')
+    {
+        const auto at = ctx.insertTick;
+        ctx.apply ("Paste", [at] (EditableRiff& e) { edit::paste (e, clipboard, at); });
+        return true;
+    }
+
+    if (ctrl && code == 'D')
+    {
+        const int g = s.gridTicks;
+        ctx.apply ("Duplicate", [g] (EditableRiff& e) { edit::duplicateSelection (e, g); });
+        return true;
+    }
+
+    if (code == KP::deleteKey || code == KP::backspaceKey)
+    {
+        if (ctrl)
+            ctx.apply ("Clear all", [] (EditableRiff& e) { e.selectAll (true); edit::deleteSelected (e); });
+        else if (w.anySelected())
+            ctx.apply ("Delete", [] (EditableRiff& e) { edit::deleteSelected (e); });
+        return true;
+    }
+
+    if (code == KP::upKey || code == KP::downKey)
+    {
+        const int dir = code == KP::upKey ? 1 : -1;
+
+        if (ctrl)
+        {
+            const int d = dir * (shift ? 10 : 1);
+            ctx.apply ("Velocity", [d] (EditableRiff& e) { edit::changeVelocity (e, d); });
+        }
+        else if (w.anySelected())
+        {
+            const bool rare = s.showRareRows;
+            ctx.apply ("Change row", [dir, rare] (EditableRiff& e) { edit::moveRows (e, -dir, rare); });
+            if (const auto sel = ctx.working.selectedIndices(); ! sel.empty())
+                processor.previewStroke (ctx.working.riff.strokes[(size_t) sel.front()].note);
+        }
+        return true;
+    }
+
+    if (code == KP::leftKey || code == KP::rightKey)
+    {
+        const int dir = code == KP::rightKey ? 1 : -1;
+        const auto sel = w.selectedIndices();
+
+        if (shift && ! sel.empty())
+        {
+            const bool rare = s.showRareRows;
+            ctx.apply ("Move", [dir, stepTicks, rare, first = sel.front()] (EditableRiff& e)
+            {
+                e = edit::moved (e, first, dir * stepTicks, 0, 1, rare);
+            });
+        }
+        else
+        {
+            const int from = sel.empty() ? -1 : (dir > 0 ? sel.back() : sel.front());
+            const int next = edit::neighbourOnRow (w, from, dir);
+            if (next >= 0)
+            {
+                w.selectOnly (next);
+                ctx.selectionChanged();
+                processor.previewStroke (w.riff.strokes[(size_t) next].note);
+            }
+        }
+        return true;
+    }
+
+    if (code == KP::escapeKey) { w.selectAll (false); ctx.selectionChanged(); return true; }
+
+    if (! ctrl && ! alt)
+    {
+        switch (code)
+        {
+            case '1': setTool (Tool::select); return true;
+            case '5': setTool (Tool::erase);  return true;
+            case '6': setTool (Tool::draw);   return true;
+            case 'J':
+                snapBox.setSelectedId (s.snapOn ? 1 : [this] {
+                    for (const auto& c : snapChoices)
+                        if (c.ticks == ctx.settings.gridTicks)
+                            return c.id;
+                    return 4; }());
+                return true;
+            case 'H':
+            case 'G':
+            {
+                const auto& player = processor.getPlayer();
+                const double centre = player.isRunning() ? player.getPatternTick() : grid.getViewCentre();
+                grid.zoomBy (code == 'H' ? 1.5 : 1.0 / 1.5, centre);
+                return true;
+            }
+            default: break;
+        }
+    }
+
+    if (code == 'Q' && ! ctrl)
+    {
+        const int g = s.gridTicks;
+        if (alt)
+            ctx.apply ("Quantize note off", [g] (EditableRiff& e) { edit::quantizeEnds (e, g); });
+        else
+            ctx.apply ("Quantize note on", [g] (EditableRiff& e) { edit::quantizeStarts (e, g); });
+        return true;
+    }
+
+    if (code == 'V' && shift && ! ctrl)
+    {
+        const int v = s.defaultVelocity;
+        ctx.apply ("Default velocity", [v] (EditableRiff& e) { edit::setVelocity (e, v); });
+        return true;
+    }
+
+    return false;
+}
+
+//==============================================================================
 void MyPatEdAudioProcessorEditor::timerCallback()
 {
-    if (processor.getRiffVersion() != lastRiffVersion)
-    {
-        lastRiffVersion = processor.getRiffVersion();
-        updateMoreRowsButton();
-        repaint();
-    }
+    if (ctx.syncFromProcessor())   // load, undo/redo or a project load elsewhere
+        ctx.changed();
 
     if (playButton.getToggleState() != processor.isOwnPlayOn())
         playButton.setToggleState (processor.isOwnPlayOn(), juce::dontSendNotification);
@@ -184,11 +508,11 @@ void MyPatEdAudioProcessorEditor::timerCallback()
     const auto held = player.getHeldChord();
 
     if (running != lastRunning || out != lastNotesOut || in != lastNotesIn || held != lastHeld
-        || (running && std::abs (tick - lastTick) > rgpe::ticksPerQuarter / 8))
+        || (running && std::abs (tick - lastTick) > ticksPerQuarter / 8))
         repaint (statusArea);
 
     if (running != lastRunning || (running && tick != lastTick))
-        repaint (gridArea.expanded (2));
+        grid.repaint();
 
     lastRunning = running;
     lastTick = tick;
@@ -213,9 +537,10 @@ void MyPatEdAudioProcessorEditor::paint (juce::Graphics& g)
     g.setColour (palette::outline);
     g.drawRoundedRectangle (presetBox.toFloat().reduced (0.5f), 5.0f, 1.0f);
     g.setFont (juce::FontOptions (13.0f));
-    const auto& riff = processor.getRiff();
-    g.setColour (riff.strokes.empty() ? palette::textDim : palette::text);
-    g.drawText (riff.name.isNotEmpty() ? riff.name : (riff.strokes.empty() ? juce::String ("No pattern loaded") : juce::String ("Untitled")),
+    const auto& riff = ctx.working.riff;
+    const bool empty = riff.strokes.empty() && riff.name.isEmpty();
+    g.setColour (empty ? palette::textDim : palette::text);
+    g.drawText (riff.name.isNotEmpty() ? riff.name : (empty ? juce::String ("New pattern") : juce::String ("Untitled")),
                 presetBox.reduced (10, 0), juce::Justification::centred, true);
 
     drawPanel (g, toolbarArea.toFloat());
@@ -226,27 +551,15 @@ void MyPatEdAudioProcessorEditor::paint (juce::Graphics& g)
     drawPlaceholder (g, libraryArea.reduced (12, 30), juce::String::fromUTF8 ("Factory and user patterns\n(phase 4)\n\nUse Load\xe2\x80\xa6 for now"));
 
     drawPanel (g, patternArea.toFloat());
-    drawPanelTitle (g, patternArea.toFloat(), "PATTERN");
-
-    if (message.isNotEmpty())
-    {
-        g.setFont (juce::FontOptions (12.0f));
-        g.setColour (messageIsError ? palette::strokeMuted : palette::textDim);
-        g.drawText (message, patternArea.reduced (14, 0).withTop (patternArea.getY() + 6).withHeight (16).withTrimmedLeft (80)
-                                 .withTrimmedRight (moreRowsButton.getWidth() + 12),
-                    juce::Justification::centredLeft, true);
-    }
-
-    paintPattern (g, gridArea);
 }
 
 void MyPatEdAudioProcessorEditor::paintStatus (juce::Graphics& g, juce::Rectangle<int> area)
 {
     const auto& d = processor.getDisplayState();
     const auto& player = processor.getPlayer();
-    const auto& riff = processor.getRiff();
+    const auto& riff = ctx.working.riff;
     const bool running = player.isRunning();
-    const bool own = running && ! (d.hostPlaying.load() && processor.getState().getRawParameterValue (rgpe::params::sync)->load() > 0.5f);
+    const bool own = running && ! (d.hostPlaying.load() && processor.getState().getRawParameterValue (params::sync)->load() > 0.5f);
 
     auto r = area;
     g.setFont (juce::FontOptions (13.0f));
@@ -254,24 +567,22 @@ void MyPatEdAudioProcessorEditor::paintStatus (juce::Graphics& g, juce::Rectangl
     g.drawText (running ? juce::String::fromUTF8 (own ? "\xe2\x96\xb6 Own" : "\xe2\x96\xb6 Host") : juce::String ("Stopped"),
                 r.removeFromLeft (64), juce::Justification::centredLeft, false);
 
-    // Position in the pattern: bar.beat of the pattern's own time signature
     const double tick = player.getPatternTick();
-    const int beatTicks = rgpe::ticksPerQuarter * 4 / juce::jmax (1, riff.timeSigDenominator);
+    const int beatTicks = ticksPerQuarter * 4 / juce::jmax (1, riff.timeSigDenominator);
     const int bar = (int) (tick / riff.barLengthTicks()) + 1;
     const int beat = (int) (std::fmod (tick, (double) riff.barLengthTicks()) / beatTicks) + 1;
     const double bpm = d.bpm.load();
 
     g.setColour (palette::text);
-    juce::String pos = (bpm > 0.0 ? juce::String (bpm, 1) + " BPM" : juce::String ("-- BPM"))
-                     + "    Bar " + juce::String (bar) + "." + juce::String (beat) + " / " + juce::String (riff.numBars());
+    const juce::String pos = (bpm > 0.0 ? juce::String (bpm, 1) + " BPM" : juce::String ("-- BPM"))
+                           + "    Bar " + juce::String (bar) + "." + juce::String (beat) + " / " + juce::String (riff.numBars());
     g.drawText (pos, r.removeFromLeft (190), juce::Justification::centredLeft, false);
 
-    // The chord RealGuitar is holding (incoming, plus latched)
     const auto held = player.getHeldChord();
     juce::StringArray names;
     for (int n = 0; n < 128; ++n)
         if ((held[(size_t) (n / 64)] >> (n % 64)) & 1u)
-            names.add (rgpe::noteName (n));
+            names.add (noteName (n));
 
     g.setColour (names.isEmpty() ? palette::textDim : palette::strokeBass);
     g.drawText ("Chord: " + (names.isEmpty() ? juce::String ("none") : names.joinIntoString (" ")),
@@ -282,113 +593,6 @@ void MyPatEdAudioProcessorEditor::paintStatus (juce::Graphics& g, juce::Rectangl
                 r, juce::Justification::centredRight, false);
 }
 
-void MyPatEdAudioProcessorEditor::paintPattern (juce::Graphics& g, juce::Rectangle<int> area)
-{
-    if (area.isEmpty())
-        return;
-
-    const auto& riff = processor.getRiff();
-    const bool showRare = moreRowsButton.getToggleState();
-    const int rows = rgpe::numRows (showRare);
-    const auto grid = area.toFloat();
-    const double L = juce::jmax (1, riff.lengthTicks);
-    auto xFor = [&] (double tick) { return grid.getX() + (float) (tick / L) * grid.getWidth(); };
-
-    g.setColour (palette::well);
-    g.fillRoundedRectangle (grid, 4.0f);
-
-    for (int row = 1; row < rows; row += 2)
-    {
-        g.setColour (juce::Colours::white.withAlpha (0.025f));
-        g.fillRect (grid.getX(), grid.getY() + rowHeight * (float) row, grid.getWidth(), rowHeight);
-    }
-
-    // Grid lines: 16ths (when there's room), beats, bars with numbers
-    const int sixteenth = rgpe::ticksPerQuarter / 4;
-    const int beatTicks = rgpe::ticksPerQuarter * 4 / juce::jmax (1, riff.timeSigDenominator);
-    const int barTicks = riff.barLengthTicks();
-    const bool show16 = grid.getWidth() * (float) sixteenth / (float) L > 6.0f;
-
-    for (int t = sixteenth; t < riff.lengthTicks; t += sixteenth)
-    {
-        const bool isBar = t % barTicks == 0, isBeat = t % beatTicks == 0;
-        if (! isBar && ! isBeat && ! show16)
-            continue;
-
-        g.setColour (isBar ? palette::textDim.withAlpha (0.7f)
-                           : (isBeat ? palette::outline.brighter (0.25f) : palette::outline.withAlpha (0.5f)));
-        g.drawVerticalLine ((int) xFor (t), grid.getY(), grid.getBottom());
-    }
-
-    g.setFont (juce::FontOptions (11.0f));
-    for (int bar = 0; bar < riff.numBars(); ++bar)
-    {
-        g.setColour (palette::textDim);
-        g.drawText (juce::String (bar + 1), juce::Rectangle<float> (xFor (bar * barTicks) + 3.0f, grid.getY() - 15.0f, 30.0f, 14.0f),
-                    juce::Justification::centredLeft, false);
-    }
-
-    // Line between the strum rows and the string/bass rows
-    g.setColour (palette::textDim.withAlpha (0.5f));
-    g.drawHorizontalLine ((int) (grid.getY() + rowHeight * (float) rgpe::rowForNote (13, showRare)), grid.getX(), grid.getRight());
-
-    // Row labels
-    for (int row = 0; row < rows; ++row)
-    {
-        const auto* stroke = strokeForRow (row, showRare);
-        const float y = (float) gridLabels.getY() + rowHeight * (float) row;
-        const auto labelArea = juce::Rectangle<float> ((float) gridLabels.getX(), y, (float) gridLabels.getWidth() - 6.0f, rowHeight);
-
-        g.setColour (colourFor (stroke->group));
-        g.fillEllipse (juce::Rectangle<float> (7.0f, 7.0f).withCentre ({ labelArea.getX() + 5.0f, labelArea.getCentreY() }));
-        g.setFont (juce::FontOptions (juce::jmin (13.0f, rowHeight - 3.0f)));
-        g.drawText (juce::String::fromUTF8 (stroke->rowLabel), labelArea.withTrimmedLeft (14.0f), juce::Justification::centredLeft, false);
-    }
-
-    // The strokes (brightness follows velocity)
-    for (const auto& s : riff.strokes)
-    {
-        const int row = rgpe::rowForNote (s.note, showRare);
-        const auto* info = rgpe::findStroke (s.note);
-        if (row < 0 || info == nullptr)
-            continue;
-
-        const float x0 = xFor (s.tick);
-        const float x1 = xFor (juce::jmin (s.end(), riff.lengthTicks));
-        const auto r = juce::Rectangle<float> (x0 + 1.0f, grid.getY() + rowHeight * (float) row + 2.0f,
-                                               juce::jmax (3.0f, x1 - x0 - 2.0f), rowHeight - 4.0f);
-        const auto c = colourFor (info->group);
-        g.setColour (c.withAlpha (0.45f + 0.55f * (float) s.velocity / 127.0f));
-        g.fillRoundedRectangle (r, 2.5f);
-        g.setColour (c.brighter (0.3f));
-        g.drawRoundedRectangle (r, 2.5f, 0.8f);
-    }
-
-    if (riff.strokes.empty())
-        drawPlaceholder (g, area, juce::String::fromUTF8 ("Load a pattern with Load\xe2\x80\xa6 (top right).\nEditing comes in phase 3."));
-
-    // Playhead
-    if (processor.getPlayer().isRunning())
-    {
-        const float x = xFor (processor.getPlayer().getPatternTick());
-        g.setColour (palette::accent);
-        g.fillRect (x - 0.75f, grid.getY(), 1.5f, grid.getHeight());
-    }
-}
-
-//==============================================================================
-void MyPatEdAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
-{
-    // Click a row label or a row of the grid: play that stroke (RealGuitar needs a chord held)
-    const auto pos = e.getPosition();
-    if (! gridLabels.contains (pos) && ! gridArea.contains (pos))
-        return;
-
-    const int row = (int) ((float) (pos.y - gridArea.getY()) / rowHeight);
-    if (const auto* stroke = strokeForRow (row, moreRowsButton.getToggleState()))
-        processor.previewStroke (stroke->note);
-}
-
 void MyPatEdAudioProcessorEditor::resized()
 {
     auto r = getLocalBounds().reduced (8);
@@ -397,15 +601,18 @@ void MyPatEdAudioProcessorEditor::resized()
     r.removeFromTop (6);
     toolbarArea = r.removeFromTop (40);
     r.removeFromTop (6);
-    libraryArea = r.removeFromLeft (juce::jlimit (180, 280, getWidth() / 5));
+    libraryArea = r.removeFromLeft (juce::jlimit (170, 260, getWidth() / 6));
     r.removeFromLeft (6);
     patternArea = r;
 
-    // Header: pattern name in the middle, Load on the right
-    presetBox = juce::Rectangle<int> (juce::jlimit (220, 360, getWidth() / 3), 24).withCentre (headerArea.getCentre());
-    loadButton.setBounds (headerArea.reduced (8, 5).removeFromRight (90));
+    // Header: pattern name in the middle; New, Load, Save As on the right
+    presetBox = juce::Rectangle<int> (juce::jlimit (220, 340, getWidth() / 4), 24).withCentre (headerArea.getCentre());
+    auto h = headerArea.reduced (8, 5);
+    saveButton.setBounds (h.removeFromRight (104));
+    loadButton.setBounds (h.removeFromRight (86));
+    newButton.setBounds (h.removeFromRight (64));
 
-    // Toolbar
+    // Transport toolbar
     auto t = toolbarArea.reduced (8, 5);
     playButton.setBounds (t.removeFromLeft (76));
     loopButton.setBounds (t.removeFromLeft (76));
@@ -418,14 +625,28 @@ void MyPatEdAudioProcessorEditor::resized()
     t.removeFromLeft (14);
     statusArea = t;
 
-    // Pattern area: title + message line, then labels and grid
-    moreRowsButton.setBounds (patternArea.getRight() - 140, patternArea.getY() + 3, 132, 26);
-    auto inner = patternArea.reduced (12, 0).withTrimmedTop (48).withTrimmedBottom (12);
-    const int rows = rgpe::numRows (moreRowsButton.getToggleState());
-    rowHeight = juce::jlimit (12.0f, 26.0f, (float) inner.getHeight() / (float) rows);
-    inner = inner.withHeight ((int) (rowHeight * (float) rows));
-    gridLabels = inner.removeFromLeft (100);
-    gridArea = inner;
+    // Pattern panel: tool row, properties bar, grid, scroll bar
+    auto p = patternArea.reduced (10, 8);
+    auto tools = p.removeFromTop (30);
+    selectTool.setBounds (tools.removeFromLeft (74));
+    drawTool.setBounds (tools.removeFromLeft (70));
+    eraseTool.setBounds (tools.removeFromLeft (72));
+    tools.removeFromLeft (10);
+    snapBox.setBounds (tools.removeFromLeft (92).reduced (0, 3));
+    tools.removeFromLeft (6);
+    newVelocityBox.setBounds (tools.removeFromLeft (100).reduced (0, 3));
+    tools.removeFromLeft (6);
+    barsBox.setBounds (tools.removeFromLeft (86).reduced (0, 3));
+    tools.removeFromLeft (6);
+    sigBox.setBounds (tools.removeFromLeft (70).reduced (0, 3));
+    moreRowsButton.setBounds (tools.removeFromRight (132));
+
+    p.removeFromTop (4);
+    properties.setBounds (p.removeFromTop (28));
+    p.removeFromTop (6);
+    scrollBar.setBounds (p.removeFromBottom (12).withTrimmedLeft (StrokeGrid::labelWidth));
+    p.removeFromBottom (2);
+    grid.setBounds (p);
 
     processor.setEditorSize ({ getWidth(), getHeight() });
 }

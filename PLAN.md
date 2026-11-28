@@ -160,7 +160,7 @@ tests/                     juce::UnitTest console app (MyPatEdTests), registered
 | **0. Scaffold** ✅ | Repo, JUCE submodule, CMake presets, look and feel, empty editor in the MyLFO style, processor with MIDI in/out and silent stereo out, Stroke Map table, test project, pluginval | Builds, tests and pluginval pass. You load it in Cubase, Bitwig and Unify and route its MIDI to RealGuitar (it sends a test strum on transport start) |
 | **1. Model and files** ✅ | Riff model, read/write pattern `.mid` | Round-trip test over all 1,253 factory files: same strokes, timing and velocities |
 | **2. Playback** ✅ | Host sync, own transport, loop, chord pass-through and latch, sample-accurate output, note-offs on stop/loop/bypass, preview | A loaded factory pattern plays into RealGuitar in sync |
-| **3. Editor** | Stroke grid, tools, velocity lane, properties bar, snap/quantize, zoom/overview, undo history, shortcut keys | Patterns can be drawn and edited with mouse and keys |
+| **3. Editor** (3a ✅, 3b next) | Stroke grid, tools, velocity lane, properties bar, snap/quantize, zoom/overview, undo history, shortcut keys | Patterns can be drawn and edited with mouse and keys |
 | **4. Library** | Browser for Factory / User, filters, ReadMe info, audition, previous/next, favorites, save to the user folder | Any factory pattern is found, auditioned and loaded in a few clicks |
 | **5. Chords and note names** | Chord lane, chord picker, Key/transpose, chord output, voicing model, note display, check sheet | Names match RealGuitar on the check sheet for Steel and Classic |
 | **6. Riffer extras** | Dice, humanize, swing, time stretch, drag MIDI to host, export, presets | — |
@@ -191,6 +191,27 @@ tests/                     juce::UnitTest console app (MyPatEdTests), registered
 - **Pattern state:** the riff is saved in the project (a `RIFF` child of the plugin state). **Load…** in the header opens any `.mid`, starting in the factory library. It stands in for the library browser until phase 4.
 - **Window:** read-only view of the pattern (all bars, 16ths when there's room, brightness = velocity), playhead, and a status line: host/own, BPM, bar.beat of the pattern, the chord RealGuitar is holding, and MIDI in/out counts.
 - The phase 0 test strum was removed (loading a pattern covers it).
+
+### Phase 3: editor
+
+Split in two steps, so the grid can be tried in a host first.
+
+**3a (2026-11-28): grid, tools, properties, undo, keys** ✅ host-tested in Cubase and Unify 2 (Steel String)
+- **Code:** `model/RiffEdit.*` (all edit operations on a riff with a selection; no GUI, unit-tested), `model/TimeFormat.*` (bar.beat.16th and note-value text; tested), `ui/EditContext.h` (working copy, settings, live/commit), `ui/StrokeGrid.*`, `ui/PropertiesBar.*`.
+- **Undo:** every edit is one step in the processor's `juce::UndoManager` (whole riff before/after). It survives closing the window; loading a project clears it. Load, New and Save As (which renames the pattern after the file) are undoable too.
+- **Header:** New, Load…, Save As… (starts in `Documents\MyPatEd\Patterns`; refuses the factory library).
+- **Tool row:** Select / Draw / Erase; snap (off, 1/4…1/32, 1/4T…1/16T); velocity of new strokes; pattern length in bars; time signature; More rows.
+- **Properties bar:** stroke type, start (bar.beat.16th, `+ticks` when off the grid), length (1/8, 1/8., 1/8T, n/16 or ticks), velocity. Type, drag up/down (snapped) or use the wheel. With several strokes selected: values of the first, changes apply to all, Start moves them together.
+- **Grid mouse:**
+  - **Select:** click, Ctrl-click (toggle), Shift-click (add / remove), drag an empty area for a box. Drag to move (snapped, rows keep the group's shape), Alt-drag copies, Shift-drag changes the row only, drag the right edge to resize. Double-click an empty cell draws.
+  - **Draw:** click a cell to add a stroke (the length of the last one drawn or resized), drag right to set the length.
+  - **Erase:** click or drag over strokes.
+  - Clicking a row label, a stroke, or moving a stroke to another row plays it (Riffer's feedback).
+  - Click the ruler (or anywhere in the grid) to set where Paste goes (the triangle). Wheel scrolls, Ctrl+wheel zooms at the mouse; scroll bar under the grid.
+- **Keys (Riffer's):** 1 Select, 6 Draw, 5 Erase · Delete/Backspace delete, Ctrl+Delete clear all · Ctrl+A/C/X/V/D · Ctrl+Z undo, Ctrl+Shift+Z / Ctrl+Y redo · Up/Down change the row (= stroke type) · Left/Right previous/next stroke on the row · Shift+Left/Right move by the snap value · Ctrl+Up/Down velocity ±1, Ctrl+Shift ±10 · Q quantize note on, Alt+Q note off · J snap on/off · H/G zoom in/out (around the playhead while playing) · Shift+V default velocity · Esc deselect.
+- **Window snapshot tool:** `MyPatEdSnapshot <out.png> [pattern.mid] [width height] [right]` renders the window offscreen, to check the layout without a host. Found and fixed: the window always opened at its minimum size (since phase 0), because `setResizeLimits` resized and saved the size before the default was applied.
+
+**3b (next):** velocity lane, the Strum / Split / Glue / Mute tools (keys 2, 3, 4, 7), loop area (P), auto scroll (F), overview, history panel, feedback on/off, fixed velocity.
 
 ---
 

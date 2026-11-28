@@ -1,0 +1,75 @@
+#pragma once
+
+#include <juce_gui_basics/juce_gui_basics.h>
+
+#include "ui/EditContext.h"
+
+// The stroke grid: row labels on the left, a bar ruler on top, one row per stroke type.
+// Tools: Select (click, Ctrl-click, rubber band, move, Alt-drag copies, Shift-drag changes the row
+// only, drag the right edge to resize, double-click an empty cell to draw), Draw (click or drag),
+// Erase (click or drag over strokes). Ctrl+wheel zooms, the wheel scrolls.
+class StrokeGrid final : public juce::Component
+{
+public:
+    explicit StrokeGrid (rgpe::EditContext&);
+
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+    void mouseMove (const juce::MouseEvent&) override;
+    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+
+    // View: which part of the pattern is shown
+    double getViewStart() const noexcept   { return viewStart; }
+    double getViewLength() const noexcept;
+    void setViewStart (double tick);
+    void zoomBy (double factor, double aroundTick);
+    void zoomToFit();
+    double getViewCentre() const noexcept  { return viewStart + getViewLength() * 0.5; }
+    std::function<void()> onViewChanged;
+
+    void riffChanged();                    // after any change of the riff (length, rows)
+
+    static constexpr int labelWidth = 100, rulerHeight = 18;
+
+private:
+    enum class Drag { none, move, resize, draw, lasso, erase };
+
+    juce::Rectangle<float> gridBounds() const;
+    float rowHeight() const;
+    float xForTick (double tick) const;
+    double tickForX (float x) const;
+    int rowForY (float y) const;
+    juce::Rectangle<float> strokeRect (const rgpe::Stroke&) const;
+    int strokeAt (juce::Point<float>) const;
+    bool onRightEdge (int index, juce::Point<float>) const;
+    void clampView();
+    void eraseAt (juce::Point<float>);
+    void preview (int note);
+    void startDrawing (const juce::MouseEvent&);
+
+    rgpe::EditContext& ctx;
+
+    double zoom = 1.0;          // 1 = the whole pattern fits
+    double viewStart = 0.0;     // ticks
+
+    // Current gesture
+    Drag drag = Drag::none;
+    rgpe::EditableRiff dragStart;   // snapshot at mouse-down
+    rgpe::Riff before;              // for the undo step
+    juce::String actionName;
+    int anchor = -1;
+    juce::Point<float> downPos;
+    int downRow = 0;
+    bool rowOnly = false;           // Shift-drag
+    bool pendingToggle = false;     // Shift-click without drag toggles on mouse-up
+    int pendingToggleIndex = -1;
+    bool moved = false;
+    int lastPreviewNote = -1;
+    juce::Rectangle<float> lasso;
+    std::vector<char> lassoBase;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (StrokeGrid)
+};

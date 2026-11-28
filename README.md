@@ -5,7 +5,9 @@ A VST3 plugin (Windows, 64-bit) for writing guitar rhythm patterns for MusicLab 
 - **Project plan and design notes:** [PLAN.md](PLAN.md)
 - **Host test checklist:** [TESTING.md](TESTING.md)
 
-**Status:** phase 2 (playback). Load a pattern (**Load…**) and it plays into RealGuitar in sync with the host, or with its own Play button. Editing comes in phase 3, the library browser in phase 4.
+**Status:** phase 3a (editing). Load, draw and edit patterns (Riffer-style tools and keys, undo), save them as RealGuitar pattern files, and play them into RealGuitar in sync with the host or with the plugin's own Play button. The library browser comes in phase 4.
+
+`MyPatEdSnapshot <out.png> [pattern.mid] [width height]` (built with the project) renders the plugin window to a PNG without a host.
 
 ## Build
 

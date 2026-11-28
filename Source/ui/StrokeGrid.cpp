@@ -1,0 +1,599 @@
+#include "ui/StrokeGrid.h"
+
+#include <cmath>
+#include <numeric>
+
+#include "model/StrokeMap.h"
+#include "ui/StrokeColours.h"
+
+using namespace rgpe;
+
+namespace
+{
+    const StrokeInfo* strokeForRow (int row, bool showRare)
+    {
+        const int note = edit::noteForRow (row, showRare);
+        return note < 0 ? nullptr : findStroke (note);
+    }
+}
+
+StrokeGrid::StrokeGrid (EditContext& c) : ctx (c)
+{
+    setWantsKeyboardFocus (true);
+    setMouseClickGrabsKeyboardFocus (true);
+}
+
+//==============================================================================
+juce::Rectangle<float> StrokeGrid::gridBounds() const
+{
+    return getLocalBounds().toFloat().withTrimmedLeft ((float) labelWidth).withTrimmedTop ((float) rulerHeight);
+}
+
+float StrokeGrid::rowHeight() const
+{
+    return gridBounds().getHeight() / (float) numRows (ctx.settings.showRareRows);
+}
+
+double StrokeGrid::getViewLength() const noexcept
+{
+    return (double) juce::jmax (1, ctx.working.riff.lengthTicks) / zoom;
+}
+
+float StrokeGrid::xForTick (double tick) const
+{
+    const auto gb = gridBounds();
+    return gb.getX() + (float) ((tick - viewStart) / getViewLength()) * gb.getWidth();
+}
+
+double StrokeGrid::tickForX (float x) const
+{
+    const auto gb = gridBounds();
+    return viewStart + (double) ((x - gb.getX()) / juce::jmax (1.0f, gb.getWidth())) * getViewLength();
+}
+
+int StrokeGrid::rowForY (float y) const
+{
+    const auto gb = gridBounds();
+    const int rows = numRows (ctx.settings.showRareRows);
+    return juce::jlimit (0, rows - 1, (int) std::floor ((y - gb.getY()) / rowHeight()));
+}
+
+juce::Rectangle<float> StrokeGrid::strokeRect (const Stroke& s) const
+{
+    const int row = rowForNote (s.note, ctx.settings.showRareRows);
+    if (row < 0)
+        return {};
+
+    const auto gb = gridBounds();
+    const float x0 = xForTick (s.tick);
+    const float x1 = xForTick (s.end());
+    const float rh = rowHeight();
+    return { x0 + 1.0f, gb.getY() + rh * (float) row + 2.0f, juce::jmax (4.0f, x1 - x0 - 2.0f), rh - 4.0f };
+}
+
+int StrokeGrid::strokeAt (juce::Point<float> p) const
+{
+    const auto& strokes = ctx.working.riff.strokes;
+
+    for (int i = (int) strokes.size(); --i >= 0;)   // the last drawn is on top
+        if (strokeRect (strokes[(size_t) i]).expanded (0.0f, 1.5f).contains (p))
+            return i;
+
+    return -1;
+}
+
+bool StrokeGrid::onRightEdge (int index, juce::Point<float> p) const
+{
+    if (index < 0)
+        return false;
+
+    const auto r = strokeRect (ctx.working.riff.strokes[(size_t) index]);
+    return r.getWidth() >= 10.0f && p.x >= r.getRight() - 6.0f;
+}
+
+//==============================================================================
+void StrokeGrid::clampView()
+{
+    const double L = juce::jmax (1, ctx.working.riff.lengthTicks);
+    const double maxZoom = juce::jmax (1.0, L / (ticksPerQuarter / 2.0));   // at most half a quarter across
+    zoom = juce::jlimit (1.0, maxZoom, zoom);
+    viewStart = juce::jlimit (0.0, juce::jmax (0.0, L - getViewLength()), viewStart);
+
+    if (onViewChanged)
+        onViewChanged();
+}
+
+void StrokeGrid::setViewStart (double tick)
+{
+    viewStart = tick;
+    clampView();
+    repaint();
+}
+
+void StrokeGrid::zoomBy (double factor, double aroundTick)
+{
+    const double oldLength = getViewLength();
+    const double frac = (aroundTick - viewStart) / oldLength;
+    zoom *= factor;
+    clampView();
+    viewStart = aroundTick - frac * getViewLength();
+    clampView();
+    repaint();
+}
+
+void StrokeGrid::zoomToFit()
+{
+    zoom = 1.0;
+    viewStart = 0.0;
+    clampView();
+    repaint();
+}
+
+void StrokeGrid::riffChanged()
+{
+    clampView();
+    repaint();
+}
+
+void StrokeGrid::resized()
+{
+    clampView();
+}
+
+//==============================================================================
+void StrokeGrid::preview (int note)
+{
+    if (isStrokeNote (note))
+        ctx.processor.previewStroke (note);
+}
+
+void StrokeGrid::startDrawing (const juce::MouseEvent& e)
+{
+    const auto& s = ctx.settings;
+    const int note = edit::noteForRow (rowForY (e.position.y), s.showRareRows);
+    if (note < 0)
+        return;
+
+    const int L = ctx.working.riff.lengthTicks;
+    const int grid = s.grid();
+    const auto t = tickForX (e.position.x);
+    int start = grid > 1 ? (int) std::floor (t / grid) * grid : (int) t;   // the cell under the mouse
+    start = juce::jlimit (0, juce::jmax (0, L - 1), start);
+
+    before = ctx.working.riff;
+    anchor = edit::addStroke (ctx.working, { start, juce::jmax (s.minLength(), s.lastLength), note, s.defaultVelocity, 1 });
+    ctx.live();
+    preview (note);
+
+    dragStart = ctx.working;
+    drag = Drag::draw;
+    actionName = "Draw";
+    moved = true;
+}
+
+void StrokeGrid::eraseAt (juce::Point<float> p)
+{
+    const int i = strokeAt (p);
+    if (i < 0)
+        return;
+
+    edit::deleteStroke (ctx.working, i);
+    ctx.live();
+}
+
+void StrokeGrid::mouseDown (const juce::MouseEvent& e)
+{
+    const auto pos = e.position;
+    const auto gb = gridBounds();
+    const auto& s = ctx.settings;
+    auto& w = ctx.working;
+
+    drag = Drag::none;
+    moved = false;
+    pendingToggle = false;
+    downPos = pos;
+
+    if (pos.x < gb.getX())   // row label: play that stroke
+    {
+        if (const auto* info = strokeForRow (rowForY (pos.y), s.showRareRows))
+            preview (info->note);
+        return;
+    }
+
+    ctx.insertTick = juce::jlimit (0, juce::jmax (0, w.riff.lengthTicks - 1), edit::snapTick ((int) tickForX (pos.x), s.grid()));
+
+    if (pos.y < gb.getY())   // ruler: sets where Paste goes
+    {
+        repaint();
+        return;
+    }
+
+    downRow = rowForY (pos.y);
+    before = w.riff;
+    const int hit = strokeAt (pos);
+
+    if (s.tool == Tool::erase)
+    {
+        drag = Drag::erase;
+        actionName = "Erase";
+        eraseAt (pos);
+        return;
+    }
+
+    if (hit < 0)
+    {
+        if (s.tool == Tool::draw || e.getNumberOfClicks() >= 2)
+        {
+            startDrawing (e);
+            return;
+        }
+
+        // Rubber band. Ctrl/Shift keep the current selection.
+        if (! (e.mods.isCtrlDown() || e.mods.isShiftDown()))
+            w.selectAll (false);
+
+        lassoBase = w.selected;
+        lasso = { pos, pos };
+        drag = Drag::lasso;
+        ctx.selectionChanged();
+        return;
+    }
+
+    // On a stroke
+    if (e.mods.isCtrlDown())
+    {
+        w.selected[(size_t) hit] = w.selected[(size_t) hit] ? 0 : 1;
+        ctx.selectionChanged();
+
+        if (! w.selected[(size_t) hit])
+            return;
+    }
+    else if (e.mods.isShiftDown())
+    {
+        if (w.selected[(size_t) hit])
+        {
+            pendingToggle = true;   // Shift-click on a selected stroke deselects it, unless it's a drag
+            pendingToggleIndex = hit;
+        }
+        else
+        {
+            w.selected[(size_t) hit] = 1;
+        }
+    }
+    else if (! w.selected[(size_t) hit])
+    {
+        w.selectOnly (hit);
+    }
+
+    ctx.selectionChanged();
+    preview (w.riff.strokes[(size_t) hit].note);
+
+    rowOnly = e.mods.isShiftDown();
+    anchor = hit;
+    lastPreviewNote = w.riff.strokes[(size_t) hit].note;
+
+    if (e.mods.isAltDown())   // Alt-drag copies
+    {
+        const auto key = w.riff.strokes[(size_t) hit];
+        dragStart = w;   // to put back if the mouse doesn't move
+        edit::duplicateSelectionInPlace (w);
+
+        for (auto i : w.selectedIndices())
+            if (w.riff.strokes[(size_t) i] == key)
+                anchor = i;
+
+        lassoBase.clear();
+        actionName = "Copy";
+        drag = Drag::move;
+        dragStart = w;
+        return;
+    }
+
+    const bool edge = onRightEdge (hit, pos);
+    drag = edge ? Drag::resize : Drag::move;
+    actionName = edge ? "Resize" : "Move";
+    dragStart = w;
+}
+
+void StrokeGrid::mouseDrag (const juce::MouseEvent& e)
+{
+    if (drag == Drag::none)
+        return;
+
+    const auto pos = e.position;
+
+    if (! moved && drag != Drag::draw && pos.getDistanceFrom (downPos) < 3.0f)
+        return;
+
+    moved = true;
+    pendingToggle = false;
+
+    const auto& s = ctx.settings;
+    auto& w = ctx.working;
+    const int dt = (int) std::llround (tickForX (pos.x) - tickForX (downPos.x));
+
+    switch (drag)
+    {
+        case Drag::move:
+        {
+            const int dr = rowForY (pos.y) - downRow;
+            auto next = edit::moved (dragStart, anchor, rowOnly ? 0 : dt, dr, s.grid(), s.showRareRows);
+
+            if (! (next.riff == w.riff))
+            {
+                w = next;
+                ctx.live();
+
+                // Feedback: play the stroke when the dragged one changes row
+                const int row = rowForNote (dragStart.riff.strokes[(size_t) anchor].note, s.showRareRows);
+                if (row >= 0)
+                {
+                    const int note = edit::noteForRow (juce::jlimit (0, numRows (s.showRareRows) - 1, row + dr), s.showRareRows);
+                    if (note != lastPreviewNote)
+                    {
+                        lastPreviewNote = note;
+                        preview (note);
+                    }
+                }
+            }
+            break;
+        }
+
+        case Drag::resize:
+        case Drag::draw:
+        {
+            auto next = edit::resized (dragStart, anchor, dt, s.grid(), s.minLength());
+
+            if (! (next.riff == w.riff))
+            {
+                w = next;
+                ctx.live();
+            }
+            break;
+        }
+
+        case Drag::lasso:
+        {
+            lasso = juce::Rectangle<float> (downPos, pos);
+            w.selected = lassoBase;
+            w.selected.resize (w.riff.strokes.size(), 0);
+
+            for (size_t i = 0; i < w.riff.strokes.size(); ++i)
+                if (strokeRect (w.riff.strokes[i]).intersects (lasso))
+                    w.selected[i] = 1;
+
+            ctx.selectionChanged();
+            break;
+        }
+
+        case Drag::erase:
+            eraseAt (pos);
+            break;
+
+        case Drag::none:
+            break;
+    }
+}
+
+void StrokeGrid::mouseUp (const juce::MouseEvent&)
+{
+    auto& w = ctx.working;
+
+    if (drag == Drag::lasso)
+    {
+        lasso = {};
+        drag = Drag::none;
+        repaint();
+        return;
+    }
+
+    if (pendingToggle && ! moved && pendingToggleIndex < (int) w.selected.size())
+    {
+        w.selected[(size_t) pendingToggleIndex] = 0;
+        ctx.selectionChanged();
+    }
+
+    if (drag == Drag::move && actionName == "Copy" && ! moved)
+    {
+        // Alt-click without a drag: no copy
+        w.setRiffKeepSelectionIfSameSize (before);
+        ctx.live();
+    }
+    else if (drag != Drag::none && ! (w.riff == before))
+    {
+        ctx.commit (actionName, before);
+    }
+
+    // New strokes get the length of the last one drawn or resized
+    if ((drag == Drag::draw || drag == Drag::resize) && w.numSelected() == 1)
+        ctx.settings.lastLength = w.riff.strokes[(size_t) w.selectedIndices().front()].length;
+
+    drag = Drag::none;
+}
+
+void StrokeGrid::mouseMove (const juce::MouseEvent& e)
+{
+    const auto pos = e.position;
+
+    if (! gridBounds().contains (pos))
+    {
+        setMouseCursor (pos.x < (float) labelWidth ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
+        return;
+    }
+
+    switch (ctx.settings.tool)
+    {
+        case Tool::draw:  setMouseCursor (juce::MouseCursor::CrosshairCursor); break;
+        case Tool::erase: setMouseCursor (juce::MouseCursor::PointingHandCursor); break;
+        case Tool::select:
+        {
+            const int hit = strokeAt (pos);
+            setMouseCursor (onRightEdge (hit, pos) ? juce::MouseCursor::LeftRightResizeCursor
+                                                   : (hit >= 0 ? juce::MouseCursor::DraggingHandCursor : juce::MouseCursor::NormalCursor));
+            break;
+        }
+    }
+}
+
+void StrokeGrid::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
+{
+    if (e.mods.isCtrlDown() || e.mods.isCommandDown())
+    {
+        zoomBy (wheel.deltaY > 0.0f ? 1.25 : 0.8, tickForX (e.position.x));
+        return;
+    }
+
+    const float delta = std::abs (wheel.deltaX) > std::abs (wheel.deltaY) ? wheel.deltaX : wheel.deltaY;
+    setViewStart (viewStart - (double) delta * getViewLength() * 0.5);
+}
+
+//==============================================================================
+void StrokeGrid::paint (juce::Graphics& g)
+{
+    const auto& riff = ctx.working.riff;
+    const auto& s = ctx.settings;
+    const auto gb = gridBounds();
+    const int rows = numRows (s.showRareRows);
+    const float rh = rowHeight();
+    const double viewEnd = viewStart + getViewLength();
+
+    // ---- Row labels
+    for (int row = 0; row < rows; ++row)
+    {
+        const auto* info = strokeForRow (row, s.showRareRows);
+        if (info == nullptr)
+            continue;
+
+        const auto area = juce::Rectangle<float> (0.0f, gb.getY() + rh * (float) row, (float) labelWidth - 6.0f, rh);
+        g.setColour (colourForStroke (info->group));
+        g.fillEllipse (juce::Rectangle<float> (7.0f, 7.0f).withCentre ({ 5.0f, area.getCentreY() }));
+        g.setFont (juce::FontOptions (juce::jmin (13.0f, rh - 3.0f)));
+        g.drawText (juce::String::fromUTF8 (info->rowLabel), area.withTrimmedLeft (14.0f), juce::Justification::centredLeft, false);
+    }
+
+    // ---- Ruler
+    const auto ruler = juce::Rectangle<float> (gb.getX(), 0.0f, gb.getWidth(), (float) rulerHeight - 2.0f);
+    g.setColour (palette::well.brighter (0.05f));
+    g.fillRoundedRectangle (ruler, 3.0f);
+
+    const int barTicks = riff.barLengthTicks();
+    const int beatTicks = ticksPerQuarter * 4 / juce::jmax (1, riff.timeSigDenominator);
+    const int grid = s.gridTicks > 1 ? s.gridTicks : ticksPerQuarter / 4;
+    const auto pxPer = [&] (int ticks) { return gb.getWidth() * (float) (ticks / getViewLength()); };
+
+    {
+        juce::Graphics::ScopedSaveState save (g);
+        g.reduceClipRegion (ruler.toNearestInt());
+        g.setFont (juce::FontOptions (11.0f));
+
+        for (int bar = (int) (viewStart / barTicks); bar * barTicks <= viewEnd && bar * barTicks < riff.lengthTicks; ++bar)
+        {
+            const float x = xForTick (bar * barTicks);
+            g.setColour (palette::textDim);
+            g.drawVerticalLine ((int) x, ruler.getY(), ruler.getBottom());
+            g.setColour (palette::text);
+            g.drawText (juce::String (bar + 1), juce::Rectangle<float> (x + 3.0f, ruler.getY(), 40.0f, ruler.getHeight()),
+                        juce::Justification::centredLeft, false);
+
+            if (pxPer (beatTicks) > 30.0f)
+            {
+                g.setColour (palette::textDim.withAlpha (0.7f));
+                for (int b = 1; b * beatTicks < barTicks; ++b)
+                {
+                    const float bx = xForTick (bar * barTicks + b * beatTicks);
+                    g.drawVerticalLine ((int) bx, ruler.getBottom() - 5.0f, ruler.getBottom());
+                    g.drawText (juce::String (bar + 1) + "." + juce::String (b + 1),
+                                juce::Rectangle<float> (bx + 3.0f, ruler.getY(), 40.0f, ruler.getHeight()), juce::Justification::centredLeft, false);
+                }
+            }
+        }
+
+        // Paste position
+        const float ix = xForTick (ctx.insertTick);
+        juce::Path tri;
+        tri.addTriangle (ix - 5.0f, ruler.getY() + 1.0f, ix + 5.0f, ruler.getY() + 1.0f, ix, ruler.getY() + 8.0f);
+        g.setColour (palette::accent.withAlpha (0.8f));
+        g.fillPath (tri);
+    }
+
+    // ---- Grid
+    juce::Graphics::ScopedSaveState save (g);
+    g.reduceClipRegion (gb.toNearestInt());
+
+    g.setColour (palette::well);
+    g.fillRoundedRectangle (gb, 4.0f);
+
+    for (int row = 1; row < rows; row += 2)
+    {
+        g.setColour (juce::Colours::white.withAlpha (0.025f));
+        g.fillRect (gb.getX(), gb.getY() + rh * (float) row, gb.getWidth(), rh);
+    }
+
+    // Snap lines (when there's room), beats, bars
+    const bool showGrid = pxPer (grid) > 5.0f;
+    const int step = showGrid ? std::gcd (grid, beatTicks) : beatTicks;
+
+    for (int t = (int) (viewStart / step) * step; t <= viewEnd && t < riff.lengthTicks; t += step)
+    {
+        if (t <= 0)
+            continue;
+
+        const bool isBar = t % barTicks == 0, isBeat = t % beatTicks == 0, isGrid = t % grid == 0;
+        if (! isBar && ! isBeat && ! (showGrid && isGrid))
+            continue;
+
+        g.setColour (isBar ? palette::textDim.withAlpha (0.75f)
+                           : (isBeat ? palette::outline.brighter (0.3f) : palette::outline.withAlpha (0.55f)));
+        g.drawVerticalLine ((int) xForTick (t), gb.getY(), gb.getBottom());
+    }
+
+    // Line between the strum rows and the string/bass rows
+    g.setColour (palette::textDim.withAlpha (0.5f));
+    g.drawHorizontalLine ((int) (gb.getY() + rh * (float) rowForNote (13, s.showRareRows)), gb.getX(), gb.getRight());
+
+    // Strokes: brightness follows velocity; selected ones get an accent outline
+    for (size_t i = 0; i < riff.strokes.size(); ++i)
+    {
+        const auto& st = riff.strokes[i];
+        if (st.end() < viewStart || st.tick > viewEnd)
+            continue;
+
+        const auto* info = findStroke (st.note);
+        const auto r = strokeRect (st);
+        if (info == nullptr || r.isEmpty())
+            continue;
+
+        const bool sel = i < ctx.working.selected.size() && ctx.working.selected[i];
+        const auto c = colourForStroke (info->group);
+        g.setColour ((sel ? c.brighter (0.25f) : c).withAlpha (0.45f + 0.55f * (float) st.velocity / 127.0f));
+        g.fillRoundedRectangle (r, 2.5f);
+        g.setColour (sel ? palette::accent : c.brighter (0.3f));
+        g.drawRoundedRectangle (r, 2.5f, sel ? 2.0f : 0.8f);
+    }
+
+    if (! lasso.isEmpty())
+    {
+        g.setColour (palette::accent.withAlpha (0.12f));
+        g.fillRect (lasso);
+        g.setColour (palette::accent.withAlpha (0.7f));
+        g.drawRect (lasso, 1.0f);
+    }
+
+    if (riff.strokes.empty())
+    {
+        g.setColour (palette::textDim);
+        g.setFont (juce::FontOptions (13.0f));
+        g.drawFittedText (juce::String::fromUTF8 ("Draw strokes with the Draw tool (6), or double-click a cell.\n"
+                                                  "Load\xe2\x80\xa6 opens a pattern."),
+                          gb.toNearestInt(), juce::Justification::centred, 2);
+    }
+
+    // Playhead
+    const auto& player = ctx.processor.getPlayer();
+    if (player.isRunning())
+    {
+        const float x = xForTick (player.getPatternTick());
+        g.setColour (palette::accent);
+        g.fillRect (x - 0.75f, gb.getY(), 1.5f, gb.getHeight());
+    }
+}

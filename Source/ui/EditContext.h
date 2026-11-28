@@ -1,0 +1,82 @@
+#pragma once
+
+#include <functional>
+
+#include "PluginProcessor.h"
+#include "model/RiffEdit.h"
+
+// Shared by the editor's parts (stroke grid, properties bar, toolbar): the working copy of the
+// riff with its selection, the edit settings, and the way changes reach the processor.
+namespace rgpe
+{
+    enum class Tool { select, draw, erase };
+
+    struct EditSettings
+    {
+        Tool tool = Tool::select;
+        int gridTicks = ticksPerQuarter / 4;   // snap value (1/16)
+        bool snapOn = true;
+        int defaultVelocity = 100;
+        bool showRareRows = false;
+        int lastLength = ticksPerQuarter / 4;  // length of new strokes (the last one drawn or resized)
+
+        int grid() const noexcept { return snapOn ? gridTicks : 1; }
+        int minLength() const noexcept { return snapOn ? gridTicks : ticksPerQuarter / 32; }
+    };
+
+    class EditContext
+    {
+    public:
+        explicit EditContext (MyPatEdAudioProcessor& p) : processor (p) { syncFromProcessor(); }
+
+        MyPatEdAudioProcessor& processor;
+        EditableRiff working;
+        EditSettings settings;
+        int insertTick = 0;                    // where Paste goes (last click in the grid)
+        std::function<void()> onChanged;       // riff or selection changed: repaint, update the bars
+
+        // Sends the working riff to the processor without an undo step (while dragging)
+        void live()
+        {
+            processor.setRiff (working.riff);
+            knownVersion = processor.getRiffVersion();
+            changed();
+        }
+
+        // One undo step from `before` to the working riff
+        void commit (const juce::String& actionName, const Riff& before)
+        {
+            processor.commitEdit (actionName, before, working.riff);
+            knownVersion = processor.getRiffVersion();
+            changed();
+        }
+
+        // Applies an edit to the working copy as one undo step
+        template <typename Fn>
+        void apply (const juce::String& actionName, Fn&& fn)
+        {
+            const auto before = working.riff;
+            fn (working);
+            working.normalise();
+            commit (actionName, before);
+        }
+
+        void selectionChanged() { changed(); }
+
+        // Picks up changes made elsewhere (load, undo/redo, project load). True if there was one.
+        bool syncFromProcessor()
+        {
+            if (processor.getRiffVersion() == knownVersion)
+                return false;
+
+            working.setRiffKeepSelectionIfSameSize (processor.getRiff());
+            knownVersion = processor.getRiffVersion();
+            return true;
+        }
+
+        void changed() { if (onChanged) onChanged(); }
+
+    private:
+        int knownVersion = -1;
+    };
+}

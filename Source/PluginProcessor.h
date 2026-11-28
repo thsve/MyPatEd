@@ -44,9 +44,18 @@ public:
 
     // ---- The riff (message thread). Saved with the project.
     const rgpe::Riff& getRiff() const noexcept { return riff; }
-    void setRiff (const rgpe::Riff& newRiff);
-    rgpe::PatternReadResult loadPatternFile (const juce::File& file);   // sets the riff when it reads
+    void setRiff (const rgpe::Riff& newRiff);                            // no undo step (live edits while dragging)
+    // One undo step from `before` to `after` (after is usually already set live)
+    void commitEdit (const juce::String& actionName, const rgpe::Riff& before, const rgpe::Riff& after);
+    rgpe::PatternReadResult loadPatternFile (const juce::File& file);   // sets the riff when it reads (undoable)
+    bool savePatternFile (const juce::File& file);                      // writes the riff; renames it after the file
     int getRiffVersion() const noexcept { return riffVersion; }          // changes on every setRiff
+
+    // Undo history of riff edits (kept while the plugin is loaded; cleared when a project loads)
+    juce::UndoManager& getUndoManager() noexcept { return undoManager; }
+
+    // Where "Save As" starts: Documents\MyPatEd\Patterns (created when needed)
+    static juce::File userPatternFolder();
 
     // Folder of the last loaded pattern (for the file chooser)
     juce::File getLastFolder() const;
@@ -89,6 +98,7 @@ private:
 
     rgpe::Riff riff;            // message thread
     int riffVersion = 0;
+    juce::UndoManager undoManager;
     std::atomic<bool> ownPlay { false };
 
     rgpe::PatternPlayer player;

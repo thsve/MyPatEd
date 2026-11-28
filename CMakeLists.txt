@@ -31,6 +31,8 @@ set(MYPATED_CORE_SOURCES
     Source/model/StrokeMap.cpp
     Source/model/Riff.cpp
     Source/model/PatternFile.cpp
+    Source/model/RiffEdit.cpp
+    Source/model/TimeFormat.cpp
     Source/engine/PatternPlayer.cpp)
 
 target_sources(MyPatEd
@@ -38,6 +40,8 @@ target_sources(MyPatEd
         Source/PluginProcessor.cpp
         Source/PluginEditor.cpp
         Source/Parameters.cpp
+        Source/ui/StrokeGrid.cpp
+        Source/ui/PropertiesBar.cpp
         ${MYPATED_CORE_SOURCES})
 
 target_include_directories(MyPatEd PRIVATE Source)
@@ -71,6 +75,7 @@ if(MYPATED_BUILD_TESTS)
             tests/StrokeMapTests.cpp
             tests/PatternFileTests.cpp
             tests/PatternPlayerTests.cpp
+            tests/RiffEditTests.cpp
             ${MYPATED_CORE_SOURCES})
 
     target_include_directories(MyPatEdTests PRIVATE Source)
@@ -130,3 +135,14 @@ if(MYPATED_BUILD_TESTS)
         message(STATUS "pluginval not found in tools/pluginval - skipping the pluginval test")
     endif()
 endif()
+
+# ---------------------------------------------------------------------------
+# Window snapshot (renders the editor offscreen to a PNG, for layout checks without a host):
+#   MyPatEdSnapshot <out.png> [pattern.mid] [width height]
+juce_add_console_app(MyPatEdSnapshot PRODUCT_NAME "MyPatEdSnapshot")
+target_sources(MyPatEdSnapshot PRIVATE tests/snapshot/SnapshotMain.cpp)
+# Links the plugin's shared code (which already contains the JUCE modules), so it only borrows
+# their include paths and settings instead of compiling JUCE a second time
+target_include_directories(MyPatEdSnapshot PRIVATE Source $<TARGET_PROPERTY:MyPatEd,INCLUDE_DIRECTORIES>)
+target_compile_definitions(MyPatEdSnapshot PRIVATE $<TARGET_PROPERTY:MyPatEd,COMPILE_DEFINITIONS>)
+target_link_libraries(MyPatEdSnapshot PRIVATE MyPatEd juce::juce_recommended_config_flags)

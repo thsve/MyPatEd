@@ -120,17 +120,69 @@ void MyPatEdAudioProcessor::setRiff (const rgpe::Riff& newRiff)
     player.setRiff (riff);
 }
 
+namespace
+{
+    // One undo step: the whole riff before and after (riffs are small)
+    class RiffChange final : public juce::UndoableAction
+    {
+    public:
+        RiffChange (MyPatEdAudioProcessor& p, rgpe::Riff b, rgpe::Riff a)
+            : processor (p), before (std::move (b)), after (std::move (a)) {}
+
+        bool perform() override { processor.setRiff (after); return true; }
+        bool undo() override    { processor.setRiff (before); return true; }
+        int getSizeInUnits() override { return 1 + (int) (before.strokes.size() + after.strokes.size()) / 16; }
+
+    private:
+        MyPatEdAudioProcessor& processor;
+        rgpe::Riff before, after;
+    };
+}
+
+void MyPatEdAudioProcessor::commitEdit (const juce::String& actionName, const rgpe::Riff& before, const rgpe::Riff& after)
+{
+    if (before == after)
+    {
+        if (! (riff == after))
+            setRiff (after);
+        return;
+    }
+
+    undoManager.beginNewTransaction (actionName);
+    undoManager.perform (new RiffChange (*this, before, after), actionName);
+}
+
 rgpe::PatternReadResult MyPatEdAudioProcessor::loadPatternFile (const juce::File& file)
 {
     auto result = rgpe::readPattern (file);
 
     if (result.ok)
     {
-        setRiff (result.riff);
+        commitEdit ("Load " + result.riff.name, riff, result.riff);
         apvts.state.setProperty (lastDirId, file.getParentDirectory().getFullPathName(), nullptr);
     }
 
     return result;
+}
+
+bool MyPatEdAudioProcessor::savePatternFile (const juce::File& file)
+{
+    auto named = riff;
+    named.name = file.getFileNameWithoutExtension();
+
+    if (! rgpe::writePattern (named, file))
+        return false;
+
+    if (! (named == riff))
+        commitEdit ("Rename to " + named.name, riff, named);
+
+    apvts.state.setProperty (lastDirId, file.getParentDirectory().getFullPathName(), nullptr);
+    return true;
+}
+
+juce::File MyPatEdAudioProcessor::userPatternFolder()
+{
+    return juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("MyPatEd").getChildFile ("Patterns");
 }
 
 juce::File MyPatEdAudioProcessor::getLastFolder() const
@@ -174,6 +226,7 @@ void MyPatEdAudioProcessor::setStateInformation (const void* data, int sizeInByt
         {
             apvts.replaceState (juce::ValueTree::fromXml (*xml));
             restoreRiffFromState();
+            undoManager.clearUndoHistory();
         }
     }
 }
