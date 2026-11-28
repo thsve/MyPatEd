@@ -31,12 +31,13 @@ set(MYPATED_CORE_SOURCES
     Source/model/StrokeMap.cpp
     Source/model/Riff.cpp
     Source/model/PatternFile.cpp
-    Source/engine/TestStrummer.cpp)
+    Source/engine/PatternPlayer.cpp)
 
 target_sources(MyPatEd
     PRIVATE
         Source/PluginProcessor.cpp
         Source/PluginEditor.cpp
+        Source/Parameters.cpp
         ${MYPATED_CORE_SOURCES})
 
 target_include_directories(MyPatEd PRIVATE Source)
@@ -68,8 +69,8 @@ if(MYPATED_BUILD_TESTS)
         PRIVATE
             tests/TestMain.cpp
             tests/StrokeMapTests.cpp
-            tests/TestStrummerTests.cpp
             tests/PatternFileTests.cpp
+            tests/PatternPlayerTests.cpp
             ${MYPATED_CORE_SOURCES})
 
     target_include_directories(MyPatEdTests PRIVATE Source)
@@ -112,6 +113,19 @@ if(MYPATED_BUILD_TESTS)
                              PASS_REGULAR_EXPRESSION "SUCCESS"
                              FAIL_REGULAR_EXPRESSION "FAILED"
                              TIMEOUT 600)
+
+        # Shuffled, repeated run with extreme sample rates / block sizes (state restore, timing)
+        add_test(NAME pluginval_stress
+                 COMMAND "${MYPATED_PLUGINVAL}" --strictness-level 10 --validate-in-process
+                         --repeat 3 --randomise
+                         --sample-rates 22050,44100,48000,88200,96000,192000
+                         --block-sizes 1,16,64,128,256,480,512,1024,2048,4096
+                         --validate "${MYPATED_VST3}")
+        set_tests_properties(pluginval_stress PROPERTIES
+                             FIXTURES_REQUIRED MyPatEdVst3
+                             PASS_REGULAR_EXPRESSION "SUCCESS"
+                             FAIL_REGULAR_EXPRESSION "FAILED"
+                             TIMEOUT 900)
     else()
         message(STATUS "pluginval not found in tools/pluginval - skipping the pluginval test")
     endif()

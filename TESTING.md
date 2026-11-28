@@ -2,6 +2,8 @@
 
 ## Phase 0: routing to RealGuitar
 
+*(Done. The Test strum switch was removed in phase 2; loading a pattern covers the routing now.)*
+
 Install `build/MyPatEd_artefacts/Release/VST3/My RG Pattern Editor.vst3` in `C:\Program Files\Common Files\VST3\`.
 
 For each host:
@@ -49,3 +51,37 @@ The plugin isn't needed for this test. If My RG Pattern Editor is still routed t
 | 4 (ch 4) | plays | plays |
 
 The file can be written again with `build\MyPatEdTests_artefacts\Debug\MyPatEdTests.exe --write-channel-test "<file>.mid"`.
+
+## Phase 2: playback
+
+Setup as in phase 0: the plugin on an instrument track, its MIDI out to RealGuitar (Steel String, then Classic with **Track** pressed in Pattern mode). Play chords into the plugin's track, or put them on that track's MIDI clip.
+
+1. **Load…** (top right) opens the factory library. Load e.g. `Basic_Strumming\4'4_Basic_S_8th_90-250\S11_Basic_4'4.mid`. The pattern shows in the grid and its name in the header.
+2. **Host sync:** hold a chord and start the host. RealGuitar plays the pattern in time, starting at bar 1 of the song and repeating. The playhead moves; the status shows *▶ Host*, the bar.beat and the chord.
+3. **Stop / locate / cycle:** stop, start in the middle of a bar, and loop a range in the host. No hanging notes, and the pattern stays in time after a jump.
+4. **Loop off:** the pattern plays once from the song start, then stays silent.
+5. **Speed ½× / 2×:** half and double time, still in sync.
+6. **Own transport:** with the host stopped, press **Play**. The pattern plays from its start at the host tempo. Press Play again to stop. With Loop off, Play switches itself off at the end.
+7. **Latch:** turn Latch on, play a chord and release it. The chord keeps sounding in the pattern (status shows it). Play a new chord: it replaces the old one. Turn Latch off: the held chord is released.
+8. **Preview:** with a chord held (or latched) and the transport stopped, click a row label, e.g. *Full ↓*, *String 1*, *Bass I*. RealGuitar plays that stroke once.
+9. **Output channel:** set Ch 2 and set RealGuitar to channel 2 (if it has a channel setting). Strokes still play.
+10. **Bypass** the plugin while it plays: no hanging notes.
+11. **Save and reopen** the project: the pattern, the settings and the window size come back.
+12. **Patterns that aren't 4/4:** load a 3/4 pattern (e.g. from `Basic_Strumming\3'4_Basic_S_8th_90-250`) and a 6/8 one (from `Blues Slow\6'8_BritBlues_8th_80-150`). With the host in the same meter, the bars line up.
+
+**Result 2026-11-28:** all checks passed in Cubase and Unify 2, with Steel String and Classic. Bitwig not tested (not available).
+
+| Check | Cubase Steel | Cubase Classic | Unify Steel | Unify Classic |
+|---|---|---|---|---|
+| 1 Load, grid and name | OK | OK | OK | OK |
+| 2 Plays in sync with the host | OK | OK | OK | OK |
+| 3 No hanging notes on stop / locate / cycle | OK | OK | OK | OK |
+| 4 Loop off plays once | OK | OK | OK | OK |
+| 5 Speed ½× / 2× | OK | OK | OK | OK |
+| 6 Own transport (Play) | OK | OK | OK | OK |
+| 7 Latch | OK | OK | OK | OK |
+| 8 Preview by clicking a row | OK | OK | OK | OK |
+| 9 Output channel 2 | OK | OK | OK | OK |
+| 10 Bypass while playing | OK | OK | OK | OK |
+| 11 Saved with the project | OK | OK | OK | OK |
+| 12 3/4 and 6/8 patterns | OK | OK | OK | OK |

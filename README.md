@@ -5,7 +5,7 @@ A VST3 plugin (Windows, 64-bit) for writing guitar rhythm patterns for MusicLab 
 - **Project plan and design notes:** [PLAN.md](PLAN.md)
 - **Host test checklist:** [TESTING.md](TESTING.md)
 
-**Status:** phase 0 (scaffold). The window shows the final layout with placeholders, and a *Test strum* switch for checking the MIDI routing.
+**Status:** phase 2 (playback). Load a pattern (**Load…**) and it plays into RealGuitar in sync with the host, or with its own Play button. Editing comes in phase 3, the library browser in phase 4.
 
 ## Build
 

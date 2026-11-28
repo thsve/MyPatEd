@@ -2,10 +2,12 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
-#include "engine/TestStrummer.h"
+#include "engine/PatternPlayer.h"
+#include "model/PatternFile.h"
+#include "model/Riff.h"
 
-// My RG Pattern Editor. Loads as an instrument with a silent stereo output and sends its pattern
-// as MIDI to RealGuitar (see PLAN.md). Phase 0: incoming MIDI passes through, plus a test strum.
+// My RG Pattern Editor. Loads as an instrument with a silent stereo output and plays its pattern
+// as MIDI into RealGuitar (see PLAN.md). Incoming MIDI (the chords) passes through.
 class MyPatEdAudioProcessor final : public juce::AudioProcessor
 {
 public:
@@ -40,9 +42,21 @@ public:
 
     juce::AudioProcessorValueTreeState& getState() noexcept { return apvts; }
 
-    // Phase 0 routing test (saved with the project)
-    bool isTestStrumOn() const noexcept { return testStrumOn.load(); }
-    void setTestStrumOn (bool on);
+    // ---- The riff (message thread). Saved with the project.
+    const rgpe::Riff& getRiff() const noexcept { return riff; }
+    void setRiff (const rgpe::Riff& newRiff);
+    rgpe::PatternReadResult loadPatternFile (const juce::File& file);   // sets the riff when it reads
+    int getRiffVersion() const noexcept { return riffVersion; }          // changes on every setRiff
+
+    // Folder of the last loaded pattern (for the file chooser)
+    juce::File getLastFolder() const;
+
+    // ---- Own transport (the Play button; not saved)
+    bool isOwnPlayOn() const noexcept { return ownPlay.load(); }
+    void setOwnPlay (bool on) noexcept { ownPlay.store (on); }
+
+    // Plays one stroke now (the "feedback" click), at the default velocity
+    void previewStroke (int note);
 
     // Editor window size, saved with the project (message thread)
     juce::Point<int> getEditorSize() const;
@@ -51,27 +65,33 @@ public:
     // Written by the audio thread after each block, read by the editor's timer
     struct DisplayState
     {
-        std::atomic<bool>   playing { false };
-        std::atomic<double> ppq { 0.0 };
+        std::atomic<bool>   hostPlaying { false };
         std::atomic<double> bpm { 120.0 };
-        std::atomic<int>    timeSigNumerator { 4 };
-        std::atomic<int>    timeSigDenominator { 4 };
         std::atomic<int>    notesOut { 0 };      // note-ons sent since load (activity display)
         std::atomic<int>    notesIn { 0 };       // note-ons received since load
     };
 
     const DisplayState& getDisplayState() const noexcept { return display; }
+    const rgpe::PatternPlayer& getPlayer() const noexcept { return player; }
 
-    static constexpr int outputChannel = 1;     // phase 0: fixed; becomes a parameter later
+    static constexpr int previewVelocity = 100;
 
 private:
     rgpe::TransportInfo readTransport();
+    void restoreRiffFromState();
 
     juce::AudioProcessorValueTreeState apvts;
-    std::atomic<bool> testStrumOn { true };
+    std::atomic<float>* pOutChannel = nullptr;
+    std::atomic<float>* pSync = nullptr;
+    std::atomic<float>* pLoop = nullptr;
+    std::atomic<float>* pLatch = nullptr;
+    std::atomic<float>* pSpeed = nullptr;
 
-    rgpe::TestStrummer strummer;
-    double currentSampleRate = 44100.0;
+    rgpe::Riff riff;            // message thread
+    int riffVersion = 0;
+    std::atomic<bool> ownPlay { false };
+
+    rgpe::PatternPlayer player;
     DisplayState display;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MyPatEdAudioProcessor)

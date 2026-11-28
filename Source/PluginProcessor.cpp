@@ -1,25 +1,33 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include "Parameters.h"
 
 namespace
 {
-    const juce::Identifier stateType   { "MyPatEd" };
-    const juce::Identifier testStrumId { "testStrum" };
-    const juce::Identifier editorWId   { "editorWidth" };
-    const juce::Identifier editorHId   { "editorHeight" };
+    const juce::Identifier stateType  { "MyPatEd" };
+    const juce::Identifier editorWId  { "editorWidth" };
+    const juce::Identifier editorHId  { "editorHeight" };
+    const juce::Identifier lastDirId  { "lastFolder" };
 }
 
 MyPatEdAudioProcessor::MyPatEdAudioProcessor()
     // Silent stereo output: needed so Cubase/Bitwig treat this as an instrument.
     : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
-      apvts (*this, nullptr, stateType, {})
+      apvts (*this, nullptr, stateType, rgpe::params::createLayout())
 {
-    apvts.state.setProperty (testStrumId, true, nullptr);
+    namespace ids = rgpe::params;
+    pOutChannel = apvts.getRawParameterValue (ids::outChannel);
+    pSync       = apvts.getRawParameterValue (ids::sync);
+    pLoop       = apvts.getRawParameterValue (ids::loop);
+    pLatch      = apvts.getRawParameterValue (ids::latch);
+    pSpeed      = apvts.getRawParameterValue (ids::speed);
+
+    setRiff ({});   // an empty one-bar riff until a pattern is loaded
 }
 
 void MyPatEdAudioProcessor::prepareToPlay (double sampleRate, int)
 {
-    currentSampleRate = sampleRate > 0.0 ? sampleRate : 44100.0;
+    player.prepare (sampleRate);
 }
 
 bool MyPatEdAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -31,6 +39,7 @@ bool MyPatEdAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts) 
 rgpe::TransportInfo MyPatEdAudioProcessor::readTransport()
 {
     rgpe::TransportInfo t;
+    t.bpm = 0.0;   // unknown unless the host says
 
     if (auto* ph = getPlayHead())
     {
@@ -45,12 +54,6 @@ rgpe::TransportInfo MyPatEdAudioProcessor::readTransport()
 
             if (const auto bpm = pos->getBpm())
                 t.bpm = *bpm;
-
-            if (const auto sig = pos->getTimeSignature())
-            {
-                display.timeSigNumerator.store (sig->numerator);
-                display.timeSigDenominator.store (sig->denominator);
-            }
         }
     }
 
@@ -62,7 +65,6 @@ void MyPatEdAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce
     juce::ScopedNoDenormals noDenormals;
     buffer.clear();
 
-    // Incoming MIDI passes through (DAW chords go on to RealGuitar)
     int incoming = 0;
     for (const auto m : midi)
         if (m.getMessage().isNoteOn())
@@ -70,34 +72,81 @@ void MyPatEdAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce
 
     const auto transport = readTransport();
 
-    juce::MidiBuffer generated;
-    strummer.process (testStrumOn.load(), transport, buffer.getNumSamples(), currentSampleRate, outputChannel, generated);
+    rgpe::PlayerSettings s;
+    s.outChannel = (int) pOutChannel->load();
+    s.sync       = pSync->load() > 0.5f;
+    s.loop       = pLoop->load() > 0.5f;
+    s.latch      = pLatch->load() > 0.5f;
+    s.speed      = rgpe::params::speedFactor ((int) pSpeed->load());
+    s.ownPlay    = ownPlay.load();
+
+    player.process (transport, s, buffer.getNumSamples(), midi);
+
+    // Own transport with Loop off: the Play button switches itself off at the end
+    if (s.ownPlay && ! s.loop && player.hasFinished() && ! (s.sync && transport.isPlaying))
+        ownPlay.store (false);
 
     int outgoing = 0;
-    for (const auto m : generated)
+    for (const auto m : midi)
         if (m.getMessage().isNoteOn())
             ++outgoing;
 
-    midi.addEvents (generated, 0, -1, 0);
-
-    display.playing.store (transport.isPlaying);
-    display.ppq.store (transport.ppqPosition);
-    display.bpm.store (transport.bpm);
+    display.hostPlaying.store (transport.isPlaying);
+    display.bpm.store (transport.bpm > 0.0 ? transport.bpm : 0.0);
     display.notesIn.fetch_add (incoming);
-    display.notesOut.fetch_add (outgoing);
+    display.notesOut.fetch_add (juce::jmax (0, outgoing - incoming));
 }
 
 void MyPatEdAudioProcessor::processBlockBypassed (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
-    // Pass MIDI through, but never leave a stroke or the test chord hanging in RealGuitar
+    // MIDI passes through untouched, but nothing of ours may keep sounding in RealGuitar
     buffer.clear();
-    strummer.releaseAll (outputChannel, midi);
+    juce::MidiBuffer releases;
+    player.releaseAll (releases, (int) pOutChannel->load());
+    midi.addEvents (releases, 0, -1, 0);
 }
 
-void MyPatEdAudioProcessor::setTestStrumOn (bool on)
+//==============================================================================
+void MyPatEdAudioProcessor::setRiff (const rgpe::Riff& newRiff)
 {
-    testStrumOn.store (on);
-    apvts.state.setProperty (testStrumId, on, nullptr);
+    riff = newRiff;
+    riff.sortEvents();
+    ++riffVersion;
+
+    if (auto old = apvts.state.getChildWithName (rgpe::riffstate::type); old.isValid())
+        apvts.state.removeChild (old, nullptr);
+
+    apvts.state.appendChild (rgpe::riffToValueTree (riff), nullptr);
+    player.setRiff (riff);
+}
+
+rgpe::PatternReadResult MyPatEdAudioProcessor::loadPatternFile (const juce::File& file)
+{
+    auto result = rgpe::readPattern (file);
+
+    if (result.ok)
+    {
+        setRiff (result.riff);
+        apvts.state.setProperty (lastDirId, file.getParentDirectory().getFullPathName(), nullptr);
+    }
+
+    return result;
+}
+
+juce::File MyPatEdAudioProcessor::getLastFolder() const
+{
+    return juce::File (apvts.state.getProperty (lastDirId, {}).toString());
+}
+
+void MyPatEdAudioProcessor::restoreRiffFromState()
+{
+    const auto child = apvts.state.getChildWithName (rgpe::riffstate::type);
+    setRiff (child.isValid() ? rgpe::riffFromValueTree (child) : rgpe::Riff {});
+}
+
+void MyPatEdAudioProcessor::previewStroke (int note)
+{
+    player.queuePreview (note, previewVelocity);
 }
 
 juce::Point<int> MyPatEdAudioProcessor::getEditorSize() const
@@ -124,7 +173,7 @@ void MyPatEdAudioProcessor::setStateInformation (const void* data, int sizeInByt
         if (xml->hasTagName (apvts.state.getType()))
         {
             apvts.replaceState (juce::ValueTree::fromXml (*xml));
-            testStrumOn.store ((bool) apvts.state.getProperty (testStrumId, true));
+            restoreRiffFromState();
         }
     }
 }

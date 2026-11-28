@@ -143,7 +143,8 @@ Source/
   model/PatternFile.*      Read/write RealGuitar pattern .mid (any PPQ, format 0/1, channels kept)
   model/Voicing.*          Chord -> per-string pitches for note names (section 5)
   model/Library.*          Factory + user folders, name parsing for filters, favorites
-  engine/PatternPlayer.*   Host sync / own transport, loop, chord output, note-offs, preview
+  engine/PatternPlayer.*   Host sync / own transport, loop, chord pass-through and latch, note-offs, preview
+  engine/TripleBuffer.h    Lock-free riff hand-over, message thread -> audio thread (from MyLFO)
   ui/PatLookAndFeel.h      Copy of MyLFO's LfoLookAndFeel (same palette and drawing)
   ui/StrokeGrid.*          The grid, tools, selection, drawing
   ui/VelocityLane.*, ui/ChordLane.*, ui/PropertiesBar.*, ui/LibraryPanel.*, ui/Overview.*
@@ -158,13 +159,38 @@ tests/                     juce::UnitTest console app (MyPatEdTests), registered
 |---|---|---|
 | **0. Scaffold** ✅ | Repo, JUCE submodule, CMake presets, look and feel, empty editor in the MyLFO style, processor with MIDI in/out and silent stereo out, Stroke Map table, test project, pluginval | Builds, tests and pluginval pass. You load it in Cubase, Bitwig and Unify and route its MIDI to RealGuitar (it sends a test strum on transport start) |
 | **1. Model and files** ✅ | Riff model, read/write pattern `.mid` | Round-trip test over all 1,253 factory files: same strokes, timing and velocities |
-| **2. Playback** | Host sync, own transport, loop, chord pass-through and latch, sample-accurate output, note-offs on stop/loop/bypass, preview | A loaded factory pattern plays into RealGuitar in sync |
+| **2. Playback** ✅ | Host sync, own transport, loop, chord pass-through and latch, sample-accurate output, note-offs on stop/loop/bypass, preview | A loaded factory pattern plays into RealGuitar in sync |
 | **3. Editor** | Stroke grid, tools, velocity lane, properties bar, snap/quantize, zoom/overview, undo history, shortcut keys | Patterns can be drawn and edited with mouse and keys |
 | **4. Library** | Browser for Factory / User, filters, ReadMe info, audition, previous/next, favorites, save to the user folder | Any factory pattern is found, auditioned and loaded in a few clicks |
 | **5. Chords and note names** | Chord lane, chord picker, Key/transpose, chord output, voicing model, note display, check sheet | Names match RealGuitar on the check sheet for Steel and Classic |
 | **6. Riffer extras** | Dice, humanize, swing, time stretch, drag MIDI to host, export, presets | — |
 | **7. (Optional) Melody/tab lane** | Solo-mode notes with a key-switch map you set up yourself | — |
 | **8. Release** | HTML manual, `TESTING.md` host checklist | Host checks pass |
+
+### Phase 2: playback (2026-11-28)
+
+**Parameters** (automatable, saved with the project; IDs never renamed)
+
+| ID | Values | Default | Notes |
+|---|---|---|---|
+| `outChannel` | 1–16 | 1 | Every stroke goes out on this channel (section 8, channels) |
+| `sync` | Off / On | On | Follow the host's transport. The pattern starts at bar 1 of the song and repeats |
+| `loop` | Off / On | On | Off: the pattern plays once (from the song start, or from Play) |
+| `latch` | Off / On | Off | Keeps the last chord held after its keys are released, until a new chord starts |
+| `speed` | ½× / 1× / 2× | 1× | Half or double time, like RealGuitar's own Tempo box |
+
+`sync`, `loop` and `latch` are Off/On *choices*, not `AudioParameterBool`. A bool keeps an in-between normalised value set by a host but restores it as 0 or 1, which pluginval's randomised state test flags (MyLFO hit the same with Tempo Sync).
+
+**Behaviour** (`engine/PatternPlayer.*`, all covered by unit tests)
+- **Timing:** strokes are sample-accurate. A block covers the ticks whose nearest sample is in the block, so a stroke exactly on a block boundary lands once, at the later block's sample 0. Tested at block sizes 1…50,000 and with random block sizes at 44.1 kHz / 97 BPM.
+- **Own transport:** the **Play** button plays from the pattern start when the host isn't playing (or Sync is off), at the host tempo, or the pattern's tempo if the host reports none. With Loop off it switches itself off at the end.
+- **No hanging notes:** what's sounding is released on stop, on a host jump (locate, cycle), at the loop point, when a new pattern is loaded, when the output channel changes, and on bypass. A stroke already under way at a jump isn't restarted.
+- **Doubled strokes** (same note, same moment) are sent once. An overlapping repeat of the same stroke retriggers it and ends with one note-off.
+- **Chords:** all incoming MIDI passes through. With Latch on, note-offs in RealGuitar's chord range (E1–B4) are held back until a new chord starts with all keys up. Switching Latch off, or bypass, releases the latched chord.
+- **Preview:** clicking a row (label or grid) sends that stroke for ¼ second on the output channel, unless the pattern is playing the same stroke at that moment. RealGuitar needs a chord held to sound it.
+- **Pattern state:** the riff is saved in the project (a `RIFF` child of the plugin state). **Load…** in the header opens any `.mid`, starting in the factory library. It stands in for the library browser until phase 4.
+- **Window:** read-only view of the pattern (all bars, 16ths when there's room, brightness = velocity), playhead, and a status line: host/own, BPM, bar.beat of the pattern, the chord RealGuitar is holding, and MIDI in/out counts.
+- The phase 0 test strum was removed (loading a pattern covers it).
 
 ---
 
@@ -177,5 +203,6 @@ tests/                     juce::UnitTest console app (MyPatEdTests), registered
 - **Phase 0 host test (2026-11-26):** routing, test strum, no hanging notes, MIDI pass-through and state saving all OK in Cubase and Unify 2 (see `TESTING.md`).
 - **Steel String** plays Stroke Map notes from MIDI in both Solo and Multi mode, with no extra setting.
 - **Classic** needs Pattern mode with **Track** pressed. The manual and the phase 8 user manual should say so.
+- **Phase 2 host test (2026-11-28):** all 12 playback checks passed in Cubase and Unify 2, Steel String and Classic (see `TESTING.md`).
 - **Channels 2–4 in patterns (2026-11-26):** Steel String and Classic both play strokes on channels 1–4 (`docs/test-patterns/Channel test 1-4.mid`).
   **Decision for phase 2:** playback sends every stroke on the plugin's output channel, so RealGuitar can listen on one channel. The file's channels stay in the riff and are written back on save and export. Strokes that end up identical on one channel (same note, same time) are sent once, so no note-on/note-off pair gets mixed up.
