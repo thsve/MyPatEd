@@ -33,6 +33,7 @@ set(MYPATED_CORE_SOURCES
     Source/model/PatternFile.cpp
     Source/model/RiffEdit.cpp
     Source/model/TimeFormat.cpp
+    Source/model/Library.cpp
     Source/engine/PatternPlayer.cpp)
 
 target_sources(MyPatEd
@@ -43,6 +44,7 @@ target_sources(MyPatEd
         Source/ui/StrokeGrid.cpp
         Source/ui/PropertiesBar.cpp
         Source/ui/Lanes.cpp
+        Source/ui/LibraryPanel.cpp
         ${MYPATED_CORE_SOURCES})
 
 target_include_directories(MyPatEd PRIVATE Source)
@@ -77,6 +79,7 @@ if(MYPATED_BUILD_TESTS)
             tests/PatternFileTests.cpp
             tests/PatternPlayerTests.cpp
             tests/RiffEditTests.cpp
+            tests/LibraryTests.cpp
             ${MYPATED_CORE_SOURCES})
 
     target_include_directories(MyPatEdTests PRIVATE Source)

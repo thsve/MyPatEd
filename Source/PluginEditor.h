@@ -5,12 +5,13 @@
 #include "PluginProcessor.h"
 #include "ui/EditContext.h"
 #include "ui/Lanes.h"
+#include "ui/LibraryPanel.h"
 #include "ui/PatLookAndFeel.h"
 #include "ui/PropertiesBar.h"
 #include "ui/StrokeGrid.h"
 
-// Main window: header (pattern name, History, New, Load, Save As), transport toolbar, library
-// placeholder, and the pattern editor: tool row, properties bar, stroke grid, velocity lane and
+// Main window: header (previous/next, pattern name, History, New, Load, Save As), transport
+// toolbar, the library panel, and the pattern editor: tool row, properties bar, stroke grid, velocity lane and
 // overview. Shortcut keys and the right-click menu follow Riffer (see PLAN.md, phase 3).
 class MyPatEdAudioProcessorEditor final : public juce::AudioProcessorEditor,
                                           private juce::Timer
@@ -24,7 +25,7 @@ public:
     bool keyPressed (const juce::KeyPress&) override;
 
     static constexpr int defaultWidth = 1180, defaultHeight = 720;
-    static constexpr int minWidth = 1000, minHeight = 580;
+    static constexpr int minWidth = 1040, minHeight = 600;
 
     // Editing commands, shared by the keys and the right-click menu
     enum class Command
@@ -39,6 +40,8 @@ private:
     void timerCallback() override;
     void paintStatus (juce::Graphics&, juce::Rectangle<int> area);
     void chooseAndLoadPattern();
+    void loadFile (const juce::File&, bool play);
+    void step (int direction);   // previous / next pattern in the library
     void chooseAndSavePattern();
     void newPattern();
     void setTool (rgpe::Tool);
@@ -52,6 +55,7 @@ private:
     rgpe::EditContext ctx;
 
     // Header
+    juce::TextButton prevButton { "<" }, nextButton { ">" };
     juce::TextButton historyButton { juce::String::fromUTF8 ("History \xe2\x96\xbe") };
     juce::TextButton newButton { "New" };
     juce::TextButton loadButton { juce::String::fromUTF8 ("Load\xe2\x80\xa6") };
@@ -71,6 +75,7 @@ private:
     juce::ComboBox barsBox, sigBox;
     juce::TextButton moreRowsButton { "More rows" };
 
+    LibraryPanel libraryPanel;
     PropertiesBar properties;
     StrokeGrid grid;
     VelocityLane velocityLane;

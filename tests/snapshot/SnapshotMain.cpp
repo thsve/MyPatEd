@@ -56,6 +56,10 @@ int main (int argc, char* argv[])
     }
 
 
+    // Let pending async updates (tree layout, repaints) run before the snapshot
+    juce::Timer::callAfterDelay (300, [] { juce::MessageManager::getInstance()->stopDispatchLoop(); });
+    juce::MessageManager::getInstance()->runDispatchLoop();
+
     const auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
     juce::File out (juce::File::getCurrentWorkingDirectory().getChildFile (juce::String::fromUTF8 (argv[1])));
     out.deleteFile();

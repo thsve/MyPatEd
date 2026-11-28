@@ -60,6 +60,10 @@ public:
     // Folder of the last loaded pattern (for the file chooser)
     juce::File getLastFolder() const;
 
+    // The file the pattern was last loaded from or saved to (empty after New). Saved with the project.
+    juce::File getCurrentPatternFile() const;
+    void setCurrentPatternFile (const juce::File&);
+
     // ---- Own transport (the Play button; not saved)
     bool isOwnPlayOn() const noexcept { return ownPlay.load(); }
     void setOwnPlay (bool on) noexcept { ownPlay.store (on); }

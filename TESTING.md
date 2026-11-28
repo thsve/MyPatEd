@@ -157,3 +157,33 @@ Steel String is enough. The window is now 1180 × 720 at first (minimum 1000 × 
 | 11 Right-click menu | OK | OK |
 | 12 Keys 2, 3, 4, 7, P, F | OK | OK |
 | 13 Saved with the project | OK | OK |
+
+## Phase 4: library
+
+Steel String is enough. Saved patterns from earlier tests show under User patterns.
+
+1. **Tree:** Factory library opens with its 19 categories; open a category and a style; the counts match. User patterns shows your saved files.
+2. **Load:** click a pattern: it loads, its name is in the header, and the info box shows its style and the category notes. Up/Down in the tree load the next ones. Ctrl+Z brings back the pattern before.
+3. **Audition:** with the host stopped and a chord held (or latched), double-click a pattern: it loads and plays (Play lights up).
+4. **< and >** in the header step through the list (also across styles and categories) and wrap around.
+5. **Search:** type e.g. `funk` or `waltz`: only matching patterns stay, with everything opened.
+6. **Filters:** meter 3/4, technique Pick, feel 16th, a tempo; combinations; back to Any. Set **Host tempo** and change the song tempo: the list follows.
+7. **Favorites:** right-click a pattern → Add to favorites (★). Turn on ★ Favorites: only favorites show. Close and reopen the plugin (or another project): they're still there.
+8. **Save As** a new pattern: it appears under User patterns, selected.
+9. **Rescan:** copy a .mid into `Documents\MyPatEd\Patterns` in Explorer (Folder opens it), press Rescan: it appears.
+10. **Reopen the project:** the loaded pattern is selected in the tree, and < > continue from it.
+
+**Result 2026-11-28:** all checks passed in Cubase and Unify 2 with Steel String.
+
+| Check | Cubase | Unify 2 |
+|---|---|---|
+| 1 Tree and counts | OK | OK |
+| 2 Load (click, Up/Down, undo) | OK | OK |
+| 3 Audition (double-click) | OK | OK |
+| 4 < and > | OK | OK |
+| 5 Search | OK | OK |
+| 6 Filters, Host tempo | OK | OK |
+| 7 Favorites (kept) | OK | OK |
+| 8 Save As shows in User patterns | OK | OK |
+| 9 Folder and Rescan | OK | OK |
+| 10 Reopen the project | OK | OK |

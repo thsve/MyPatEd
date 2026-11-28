@@ -161,7 +161,7 @@ tests/                     juce::UnitTest console app (MyPatEdTests), registered
 | **1. Model and files** ✅ | Riff model, read/write pattern `.mid` | Round-trip test over all 1,253 factory files: same strokes, timing and velocities |
 | **2. Playback** ✅ | Host sync, own transport, loop, chord pass-through and latch, sample-accurate output, note-offs on stop/loop/bypass, preview | A loaded factory pattern plays into RealGuitar in sync |
 | **3. Editor** ✅ | Stroke grid, tools, velocity lane, properties bar, snap/quantize, zoom/overview, undo history, shortcut keys | Patterns can be drawn and edited with mouse and keys |
-| **4. Library** | Browser for Factory / User, filters, ReadMe info, audition, previous/next, favorites, save to the user folder | Any factory pattern is found, auditioned and loaded in a few clicks |
+| **4. Library** ✅ | Browser for Factory / User, filters, ReadMe info, audition, previous/next, favorites, save to the user folder | Any factory pattern is found, auditioned and loaded in a few clicks |
 | **5. Chords and note names** | Chord lane, chord picker, Key/transpose, chord output, voicing model, note display, check sheet | Names match RealGuitar on the check sheet for Steel and Classic |
 | **6. Riffer extras** | Dice, humanize, swing, time stretch, drag MIDI to host, export, presets | — |
 | **7. (Optional) Melody/tab lane** | Solo-mode notes with a key-switch map you set up yourself | — |
@@ -221,6 +221,19 @@ Split in two steps, so the grid can be tried in a host first.
 - **History ▾** (header): the undo steps as a list; pick one to go back or forward to it.
 - **Right-click menu**: undo/redo, cut/copy/duplicate/paste/delete/clear all/select all, mute/unmute selected, deoverlap, fix velocity (to New vel), round velocity to 5/10, quantize note on/off, loop area from selection, clear loop area.
 - **Window:** default 1180 × 720, minimum 1000 × 580 (the tool row needs the room). The snapshot tool takes key presses: `MyPatEdSnapshot out.png pattern.mid 1180 720 right shift+right p 7`.
+
+### Phase 4: library (2026-11-28) ✅ host-tested in Cubase and Unify 2
+
+- **Code:** `model/Library.*` (scan, style-name parsing, filters, favorites; no GUI, tested against the real factory library), `ui/LibraryPanel.*`. The library is scanned once per host process (`juce::SharedResourcePointer`), about 60 ms for the factory library, and again with **Rescan** or after Save As.
+- **Factory library:** 19 categories, 93 styles, 1,253 patterns. Style folder names give meter, technique (S strum, P pick, B bass and chord), feel (4th, 8th, 16th, 8T, 16T) and tempo range. 4 styles have no meter in the name (e.g. JazzWaltz, BluesShuffle): it's read from their first pattern file.
+- **User library:** `Documents\MyPatEd\Patterns`. Files in the root show as "My patterns", first-level folders as categories, deeper folders as styles. Folder names in the factory style are parsed the same way.
+- **Panel:** search (pattern, style or category name), filters for meter / technique / feel / tempo (a fixed BPM, or **Host tempo**, which follows the song and keeps only styles made for it), **Favorites** only. Tree: Factory library and User patterns, with counts. Info box: the pattern's style (meter · technique · feel · tempo) and the category's ReadMe.
+- **Loading:** click a pattern (or move with Up/Down in the tree) to load it, double-click to load and play it with the own transport (when the host isn't playing). Each load is one undo step, so Ctrl+Z brings back the pattern you were editing.
+- **Header:** **<** and **>** step through the patterns the filters show, wrapping around.
+- **Favorites:** right-click a pattern → Add to / Remove from favorites (or Show in Explorer). Kept in `Documents\MyPatEd\Favorites.txt` (full paths), shared by all projects.
+- **Current pattern file** is saved with the project (`patternFile`), so the tree and the arrows know where you are after reopening.
+- **Window:** minimum 1040 × 600 (the library panel is 200–300 px wide).
+- **Snapshot tool** runs the message loop for 300 ms before rendering, so the tree's layout is complete.
 
 ---
 

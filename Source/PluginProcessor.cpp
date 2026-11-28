@@ -8,6 +8,7 @@ namespace
     const juce::Identifier editorWId  { "editorWidth" };
     const juce::Identifier editorHId  { "editorHeight" };
     const juce::Identifier lastDirId  { "lastFolder" };
+    const juce::Identifier fileId     { "patternFile" };
 }
 
 MyPatEdAudioProcessor::MyPatEdAudioProcessor()
@@ -160,6 +161,7 @@ rgpe::PatternReadResult MyPatEdAudioProcessor::loadPatternFile (const juce::File
     {
         commitEdit ("Load " + result.riff.name, riff, result.riff);
         apvts.state.setProperty (lastDirId, file.getParentDirectory().getFullPathName(), nullptr);
+        setCurrentPatternFile (file);
     }
 
     return result;
@@ -177,6 +179,7 @@ bool MyPatEdAudioProcessor::savePatternFile (const juce::File& file)
         commitEdit ("Rename to " + named.name, riff, named);
 
     apvts.state.setProperty (lastDirId, file.getParentDirectory().getFullPathName(), nullptr);
+    setCurrentPatternFile (file);
     return true;
 }
 
@@ -188,6 +191,17 @@ juce::File MyPatEdAudioProcessor::userPatternFolder()
 juce::File MyPatEdAudioProcessor::getLastFolder() const
 {
     return juce::File (apvts.state.getProperty (lastDirId, {}).toString());
+}
+
+juce::File MyPatEdAudioProcessor::getCurrentPatternFile() const
+{
+    const auto path = apvts.state.getProperty (fileId, {}).toString();
+    return path.isEmpty() ? juce::File() : juce::File (path);
+}
+
+void MyPatEdAudioProcessor::setCurrentPatternFile (const juce::File& file)
+{
+    apvts.state.setProperty (fileId, file == juce::File() ? juce::String() : file.getFullPathName(), nullptr);
 }
 
 void MyPatEdAudioProcessor::restoreRiffFromState()

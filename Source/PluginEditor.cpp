@@ -11,13 +11,6 @@ std::vector<Stroke> MyPatEdAudioProcessorEditor::clipboard;
 
 namespace
 {
-    void drawPlaceholder (juce::Graphics& g, juce::Rectangle<int> area, const juce::String& text)
-    {
-        g.setColour (palette::textDim);
-        g.setFont (juce::FontOptions (13.0f));
-        g.drawFittedText (text, area, juce::Justification::centred, 4);
-    }
-
     const juce::File factoryLibraryFolder { "C:\\Program Files (x86)\\MusicLab\\RealGuitar 6\\Loops\\Pattern Library" };
 
     juce::String barText (int bars)
@@ -68,6 +61,19 @@ MyPatEdAudioProcessorEditor::MyPatEdAudioProcessorEditor (MyPatEdAudioProcessor&
     saveButton.onClick = [this] { chooseAndSavePattern(); };
     for (auto* b : { &historyButton, &newButton, &loadButton, &saveButton })
         addAndMakeVisible (*b);
+
+    prevButton.setTooltip ("Previous pattern in the library list (follows the filters)");
+    nextButton.setTooltip ("Next pattern in the library list (follows the filters)");
+    prevButton.onClick = [this] { step (-1); };
+    nextButton.onClick = [this] { step (1); };
+    addAndMakeVisible (prevButton);
+    addAndMakeVisible (nextButton);
+
+    // ---- Library
+    libraryPanel.onLoad = [this] (const juce::File& f, bool play) { loadFile (f, play); };
+    libraryPanel.getHostTempo = [this] { return processor.getDisplayState().bpm.load(); };
+    libraryPanel.setCurrentFile (processor.getCurrentPatternFile());
+    addAndMakeVisible (libraryPanel);
 
     // ---- Transport
     playButton.setClickingTogglesState (true);
@@ -272,6 +278,7 @@ void MyPatEdAudioProcessorEditor::newPattern()
     ctx.working.riff = fresh;
     ctx.working.selectAll (false);
     ctx.commit ("New pattern", before);
+    processor.setCurrentPatternFile ({});
     grid.zoomToFit();
     properties.setMessage ("New pattern: draw strokes with Draw (6) or Strum (2), or double-click a cell.", false);
 }
@@ -288,30 +295,45 @@ void MyPatEdAudioProcessorEditor::chooseAndLoadPattern()
                           [this] (const juce::FileChooser& fc)
     {
         const auto file = fc.getResult();
-        if (file == juce::File())
-            return;
-
-        const auto result = processor.loadPatternFile (file);
-
-        if (result.ok)
-        {
-            ctx.syncFromProcessor();
-            ctx.working.selectAll (false);
-            grid.zoomToFit();
-            ctx.changed();
-
-            const auto& r = ctx.working.riff;
-            juce::String msg = "Loaded " + r.name + ":  " + juce::String (r.timeSigNumerator) + "/" + juce::String (r.timeSigDenominator)
-                             + ",  " + barText (r.numBars()) + ",  " + juce::String ((int) r.strokes.size()) + " strokes";
-            if (! result.warnings.isEmpty())
-                msg << ".  " << result.warnings.joinIntoString ("  ");
-            properties.setMessage (msg, false);
-        }
-        else
-        {
-            properties.setMessage (file.getFileName() + ": " + result.error, true);
-        }
+        if (file != juce::File())
+            loadFile (file, false);
     });
+}
+
+void MyPatEdAudioProcessorEditor::loadFile (const juce::File& file, bool play)
+{
+    const auto result = processor.loadPatternFile (file);
+
+    if (result.ok)
+    {
+        ctx.syncFromProcessor();
+        ctx.working.selectAll (false);
+        grid.zoomToFit();
+        ctx.changed();
+        libraryPanel.setCurrentFile (file);
+
+        const auto& r = ctx.working.riff;
+        juce::String msg = "Loaded " + r.name + ":  " + juce::String (r.timeSigNumerator) + "/" + juce::String (r.timeSigDenominator)
+                         + ",  " + barText (r.numBars()) + ",  " + juce::String ((int) r.strokes.size()) + " strokes";
+        if (! result.warnings.isEmpty())
+            msg << ".  " << result.warnings.joinIntoString ("  ");
+        properties.setMessage (msg, false);
+
+        // Double-click: audition with the own transport (unless the host is playing it already)
+        if (play && ! processor.getDisplayState().hostPlaying.load())
+            processor.setOwnPlay (true);
+    }
+    else
+    {
+        properties.setMessage (file.getFileName() + ": " + result.error, true);
+    }
+}
+
+void MyPatEdAudioProcessorEditor::step (int direction)
+{
+    const auto file = libraryPanel.adjacent (processor.getCurrentPatternFile(), direction);
+    if (file != juce::File())
+        loadFile (file, false);
 }
 
 void MyPatEdAudioProcessorEditor::chooseAndSavePattern()
@@ -348,6 +370,8 @@ void MyPatEdAudioProcessorEditor::chooseAndSavePattern()
         {
             ctx.syncFromProcessor();
             ctx.changed();
+            libraryPanel.rescan();
+            libraryPanel.setCurrentFile (file);
             juce::String msg = "Saved " + file.getFullPathName();
             if (muted > 0)
                 msg << "  (" << muted << " muted " << (muted == 1 ? "stroke was" : "strokes were") << " left out)";
@@ -630,6 +654,9 @@ void MyPatEdAudioProcessorEditor::timerCallback()
     if (ctx.syncFromProcessor())   // load, undo/redo or a project load elsewhere
         ctx.changed();
 
+    libraryPanel.setCurrentFile (processor.getCurrentPatternFile());
+    libraryPanel.hostTempoChanged();
+
     if (playButton.getToggleState() != processor.isOwnPlayOn())
         playButton.setToggleState (processor.isOwnPlayOn(), juce::dontSendNotification);
 
@@ -690,10 +717,6 @@ void MyPatEdAudioProcessorEditor::paint (juce::Graphics& g)
     drawPanel (g, toolbarArea.toFloat());
     paintStatus (g, statusArea);
 
-    drawPanel (g, libraryArea.toFloat());
-    drawPanelTitle (g, libraryArea.toFloat(), "LIBRARY");
-    drawPlaceholder (g, libraryArea.reduced (12, 30), juce::String::fromUTF8 ("Factory and user patterns\n(phase 4)\n\nUse Load\xe2\x80\xa6 for now"));
-
     drawPanel (g, patternArea.toFloat());
 }
 
@@ -745,9 +768,10 @@ void MyPatEdAudioProcessorEditor::resized()
     r.removeFromTop (6);
     toolbarArea = r.removeFromTop (40);
     r.removeFromTop (6);
-    libraryArea = r.removeFromLeft (juce::jlimit (150, 260, getWidth() / 6 - 6));
+    libraryArea = r.removeFromLeft (juce::jlimit (200, 300, getWidth() / 5));
     r.removeFromLeft (6);
     patternArea = r;
+    libraryPanel.setBounds (libraryArea);
 
     // Header: pattern name in the middle; History, New, Load, Save As on the right
     auto h = headerArea.reduced (8, 5);
@@ -756,7 +780,9 @@ void MyPatEdAudioProcessorEditor::resized()
     newButton.setBounds (h.removeFromRight (64));
     historyButton.setBounds (h.removeFromRight (100));
     presetBox = juce::Rectangle<int> (juce::jlimit (200, 320, getWidth() / 4), 24)
-                    .withCentre ({ juce::jmin (headerArea.getCentreX(), historyButton.getX() - 130), headerArea.getCentreY() });
+                    .withCentre ({ juce::jmin (headerArea.getCentreX(), historyButton.getX() - 160), headerArea.getCentreY() });
+    prevButton.setBounds (presetBox.getX() - 32, presetBox.getY() - 3, 30, 30);
+    nextButton.setBounds (presetBox.getRight() + 2, presetBox.getY() - 3, 30, 30);
 
     // Transport toolbar
     auto t = toolbarArea.reduced (8, 5);

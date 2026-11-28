@@ -90,6 +90,9 @@ public:
         setColour (PopupMenu::highlightedBackgroundColourId, palette::accent.withAlpha (0.25f));
         setColour (PopupMenu::highlightedTextColourId,       Colours::white);
 
+        setColour (ScrollBar::thumbColourId, palette::panelLight.brighter (0.35f));
+        setColour (ScrollBar::trackColourId, palette::well);
+
         setColour (TooltipWindow::backgroundColourId, palette::panelLight);
         setColour (TooltipWindow::textColourId,       palette::text);
         setColour (TooltipWindow::outlineColourId,    palette::outline);
