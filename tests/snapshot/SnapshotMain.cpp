@@ -1,6 +1,7 @@
 // Renders the plugin window offscreen to a PNG, for checking the layout without a host.
-// MyPatEdSnapshot <out.png> [pattern.mid] [width height] [right]
-// "right" presses the Right arrow once (selects the first stroke), to show the properties bar
+// MyPatEdSnapshot <out.png> [pattern.mid] [width height] [key ...]
+// Keys are pressed in the editor before the snapshot, e.g.  right  ctrl+a  shift+right  p  7
+// (names: left right up down del esc, or a single character; modifiers ctrl+ shift+ alt+)
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <iostream>
@@ -33,8 +34,26 @@ int main (int argc, char* argv[])
     if (argc >= 5)
         ed->setSize (juce::String (argv[3]).getIntValue(), juce::String (argv[4]).getIntValue());
 
-    if (argc >= 6 && juce::String (argv[5]) == "right")
-        ed->keyPressed (juce::KeyPress (juce::KeyPress::rightKey));
+    for (int i = 5; i < argc; ++i)
+    {
+        auto spec = juce::String (argv[i]).toLowerCase();
+        int mods = 0;
+        for (auto [name, flag] : { std::pair<const char*, int> { "ctrl+", juce::ModifierKeys::ctrlModifier },
+                                   { "shift+", juce::ModifierKeys::shiftModifier }, { "alt+", juce::ModifierKeys::altModifier } })
+            if (spec.contains (name)) { mods |= flag; spec = spec.replace (name, ""); }
+
+        int code = 0;
+        if (spec == "left") code = juce::KeyPress::leftKey;
+        else if (spec == "right") code = juce::KeyPress::rightKey;
+        else if (spec == "up") code = juce::KeyPress::upKey;
+        else if (spec == "down") code = juce::KeyPress::downKey;
+        else if (spec == "del") code = juce::KeyPress::deleteKey;
+        else if (spec == "esc") code = juce::KeyPress::escapeKey;
+        else if (spec.length() == 1) code = (int) spec.toUpperCase()[0];
+
+        if (code != 0)
+            ed->keyPressed (juce::KeyPress (code, juce::ModifierKeys (mods), 0));
+    }
 
 
     const auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);

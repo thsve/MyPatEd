@@ -6,8 +6,10 @@
 
 // The stroke grid: row labels on the left, a bar ruler on top, one row per stroke type.
 // Tools: Select (click, Ctrl-click, rubber band, move, Alt-drag copies, Shift-drag changes the row
-// only, drag the right edge to resize, double-click an empty cell to draw), Draw (click or drag),
-// Erase (click or drag over strokes). Ctrl+wheel zooms, the wheel scrolls.
+// only, drag the right edge to resize, double-click an empty cell to draw, Ctrl+Alt-click splits),
+// Strum (drag up = down strum, down = up strum; Shift muted, Alt slow, Ctrl top), Split, Glue,
+// Erase, Draw (click or drag), Mute. Drag in the ruler sets the loop area (double-click clears it).
+// Ctrl+wheel zooms, the wheel scrolls. Right-click opens the editor's menu (onContextMenu).
 class StrokeGrid final : public juce::Component
 {
 public:
@@ -25,23 +27,28 @@ public:
     double getViewStart() const noexcept   { return viewStart; }
     double getViewLength() const noexcept;
     void setViewStart (double tick);
+    void setView (double startTick, double lengthTicks);   // scroll and zoom at once (overview)
     void zoomBy (double factor, double aroundTick);
     void zoomToFit();
     double getViewCentre() const noexcept  { return viewStart + getViewLength() * 0.5; }
     std::function<void()> onViewChanged;
+    std::function<void()> onContextMenu;
+
+    // Mapping, for the velocity lane and the overview (they line up with the grid)
+    float xForTick (double tick) const;
+    double tickForX (float x) const;
+    juce::Rectangle<float> gridBounds() const;
 
     void riffChanged();                    // after any change of the riff (length, rows)
 
     static constexpr int labelWidth = 100, rulerHeight = 18;
 
 private:
-    enum class Drag { none, move, resize, draw, lasso, erase };
+    enum class Drag { none, move, resize, draw, lasso, erase, strum, loopArea };
 
-    juce::Rectangle<float> gridBounds() const;
     float rowHeight() const;
-    float xForTick (double tick) const;
-    double tickForX (float x) const;
     int rowForY (float y) const;
+    bool clickTool (const juce::MouseEvent&, int hit);   // Split, Glue, Mute: true if handled
     juce::Rectangle<float> strokeRect (const rgpe::Stroke&) const;
     int strokeAt (juce::Point<float>) const;
     bool onRightEdge (int index, juce::Point<float>) const;
@@ -70,6 +77,8 @@ private:
     int lastPreviewNote = -1;
     juce::Rectangle<float> lasso;
     std::vector<char> lassoBase;
+    int strumFamily = 0;            // Strum tool: 0 full, 1 muted, 2 slow, 3 top
+    int loopDownTick = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (StrokeGrid)
 };

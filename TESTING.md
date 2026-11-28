@@ -121,3 +121,39 @@ Steel String is enough for these (editing doesn't depend on the RealGuitar editi
 | 11 Save As, plays in RealGuitar | OK | OK |
 | 12 Editing while playing | OK | OK |
 | 13 Saved with the project | OK | OK |
+
+## Phase 3b: the rest of the editor
+
+Steel String is enough. The window is now 1180 × 720 at first (minimum 1000 × 580).
+
+1. **Strum (2):** click and drag up: a full down strum; drag down: a full up strum. With Shift: muted, Alt: slow, Ctrl: top strum. You hear it while dragging.
+2. **Split (3):** click a long stroke: it's cut in two at the grid line. With Select, Ctrl+Alt-click does the same.
+3. **Glue (4):** click a stroke: it joins the next stroke on its row.
+4. **Mute (7):** click a stroke: it turns hollow with a slash and doesn't play; click again to unmute. Select several and click one of them: all toggle. Save As: the muted ones aren't in the file (the message says how many).
+5. **Velocity lane:** drag a bar up/down; select several and drag one: all move together. With Draw (6), drag across the lane: velocities follow the mouse. Shift: steps of 10. Wheel over the lane: selected ±1.
+6. **Overview:** drag the frame to scroll, drag its edges to zoom, click to jump, double-click to see everything.
+7. **Loop area:** drag in the ruler, or select strokes and press P. Press **Play** (host stopped): only the loop area plays, repeating. Double-click the ruler: cleared. With the host playing (Sync on), the whole pattern plays.
+8. **Follow (F):** zoom in, play: the view follows the playhead.
+9. **Feedback:** off: clicking and drawing are silent; on: they play.
+10. **History ▾:** shows the steps; pick an older one: the pattern goes back to it; pick a "↻" one: forward again.
+11. **Right-click menu:** try Deoverlap, Fix velocity, Round velocity to 10, Quantize, Mute/Unmute selected, Loop area from selection.
+12. **Keys 2, 3, 4, 7, P, F** work (note any the host takes).
+13. **Saved with the project:** muted strokes and the loop area come back.
+
+**Result 2026-11-28:** all checks passed in Cubase and Unify 2 with Steel String.
+
+| Check | Cubase | Unify 2 |
+|---|---|---|
+| 1 Strum | OK | OK |
+| 2 Split | OK | OK |
+| 3 Glue | OK | OK |
+| 4 Mute (incl. Save As) | OK | OK |
+| 5 Velocity lane | OK | OK |
+| 6 Overview | OK | OK |
+| 7 Loop area | OK | OK |
+| 8 Follow | OK | OK |
+| 9 Feedback on/off | OK | OK |
+| 10 History | OK | OK |
+| 11 Right-click menu | OK | OK |
+| 12 Keys 2, 3, 4, 7, P, F | OK | OK |
+| 13 Saved with the project | OK | OK |

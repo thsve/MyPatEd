@@ -46,13 +46,15 @@ namespace rgpe
         int lengthTicks = 0;
         int version = 0;
         double bpm = 120.0;
+        int loopStart = 0, loopEnd = 0;   // the riff's loop area (own transport only); 0, 0 = none
 
         static constexpr int maxStrokes = 4096;
         static PlaySchedule fromRiff (const Riff&, int version);
     };
 
     // Plays the riff into RealGuitar: sample-accurate strokes on one channel, following the host
-    // (or its own transport), looped; passes incoming MIDI through, with optional chord latch.
+    // (or its own transport, which loops the riff's loop area when it has one), looped; passes
+    // incoming MIDI through, with optional chord latch. Muted strokes aren't played.
     // Never leaves a note hanging: stop, transport jumps, a new riff, the loop end and bypass all
     // release what is sounding.
     class PatternPlayer
@@ -105,7 +107,8 @@ namespace rgpe
         // Transport
         bool wasRunning = false;
         double expectedPos = 0.0;    // pattern quarters expected at the next block start
-        double nextFromTick = 0.0;   // absolute pattern tick where the next block continues
+        double nextFromTick = 0.0;   // loop-time tick where the next block continues
+        int windowStart = -1, windowEnd = -1;   // the part of the pattern that loops (last block)
         bool ownWasPlaying = false;
         double ownPpq = 0.0;
 

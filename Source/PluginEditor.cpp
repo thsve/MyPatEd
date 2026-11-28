@@ -34,28 +34,45 @@ namespace
 
     const juce::StringArray timeSignatures { "2/4", "3/4", "4/4", "5/4", "6/4", "7/4", "3/8", "6/8", "9/8", "12/8" };
     const int barChoices[] = { 1, 2, 3, 4, 5, 6, 7, 8, 12, 16, 24, 32 };
+
+    // The seven tools, in Riffer's key order
+    struct ToolInfo { Tool tool; const char* name; const char* tip; };
+    const ToolInfo tools[] = {
+        { Tool::select, "Select", "Select (1): click, Ctrl-click, drag a box; drag to move, Alt-drag copies, Shift-drag changes the row only, "
+                                  "drag the right edge to resize. Double-click draws, Ctrl+Alt-click splits" },
+        { Tool::strum,  "Strum",  "Strum (2): click and drag up for a down strum, down for an up strum. Shift: muted, Alt: slow, Ctrl: top strum" },
+        { Tool::split,  "Split",  "Split (3): click a stroke to cut it in two at the grid line" },
+        { Tool::glue,   "Glue",   "Glue (4): click a stroke to join it with the next one on its row" },
+        { Tool::erase,  "Erase",  "Erase (5): click or drag over strokes" },
+        { Tool::draw,   "Draw",   "Draw (6): click a cell to add a stroke, drag right to set its length. In the velocity lane: draw velocities" },
+        { Tool::mute,   "Mute",   "Mute (7): click a stroke (or one of the selected) to mute or unmute. Muted strokes don't play and aren't saved to files" },
+    };
 }
 
 MyPatEdAudioProcessorEditor::MyPatEdAudioProcessorEditor (MyPatEdAudioProcessor& p)
-    : AudioProcessorEditor (&p), processor (p), ctx (p), properties (ctx), grid (ctx)
+    : AudioProcessorEditor (&p), processor (p), ctx (p), properties (ctx), grid (ctx),
+      velocityLane (ctx, grid), overview (ctx, grid)
 {
     setLookAndFeel (&lookAndFeel);
     setWantsKeyboardFocus (true);
     namespace ids = params;
 
     // ---- Header
+    historyButton.setTooltip ("Undo history: pick a step to go back (or forward) to it");
+    historyButton.onClick = [this] { showHistoryMenu(); };
     newButton.setTooltip ("Start a new, empty pattern (Ctrl+Z brings the old one back)");
     newButton.onClick = [this] { newPattern(); };
     loadButton.setTooltip ("Load a pattern (.mid): RealGuitar's factory library or your own");
     loadButton.onClick = [this] { chooseAndLoadPattern(); };
     saveButton.setTooltip ("Save the pattern as a .mid file in RealGuitar's format (Documents\\MyPatEd\\Patterns)");
     saveButton.onClick = [this] { chooseAndSavePattern(); };
-    for (auto* b : { &newButton, &loadButton, &saveButton })
+    for (auto* b : { &historyButton, &newButton, &loadButton, &saveButton })
         addAndMakeVisible (*b);
 
     // ---- Transport
     playButton.setClickingTogglesState (true);
-    playButton.setTooltip ("Play the pattern with the plugin's own transport (when the host isn't playing, or Sync is off)");
+    playButton.setTooltip ("Play the pattern with the plugin's own transport (when the host isn't playing, or Sync is off). "
+                           "It loops the loop area when there is one");
     playButton.onClick = [this] { processor.setOwnPlay (playButton.getToggleState()); };
     addAndMakeVisible (playButton);
 
@@ -85,21 +102,16 @@ MyPatEdAudioProcessorEditor::MyPatEdAudioProcessorEditor (MyPatEdAudioProcessor&
     speedAttachment   = std::make_unique<ComboAttachment> (state, ids::speed, speedBox);
     channelAttachment = std::make_unique<ComboAttachment> (state, ids::outChannel, channelBox);
 
-    // ---- Pattern tool row
-    selectTool.setTooltip ("Select (1): click, Ctrl-click, drag a box; drag to move, Alt-drag copies, "
-                           "Shift-drag changes the row only, drag the right edge to resize. Double-click draws");
-    drawTool.setTooltip ("Draw (6): click a cell to add a stroke, drag right to set its length");
-    eraseTool.setTooltip ("Erase (5): click or drag over strokes");
-    for (auto* b : { &selectTool, &drawTool, &eraseTool })
+    // ---- Tool row
+    for (size_t i = 0; i < toolButtons.size(); ++i)
     {
-        b->setClickingTogglesState (true);
-        b->setRadioGroupId (1001);
-        addAndMakeVisible (*b);
+        auto& b = toolButtons[i];
+        b.setButtonText (tools[i].name);
+        b.setTooltip (tools[i].tip);
+        b.onClick = [this, i] { setTool (tools[i].tool); };
+        addAndMakeVisible (b);
     }
-    selectTool.onClick = [this] { setTool (Tool::select); };
-    drawTool.onClick   = [this] { setTool (Tool::draw); };
-    eraseTool.onClick  = [this] { setTool (Tool::erase); };
-    selectTool.setToggleState (true, juce::dontSendNotification);
+    setTool (Tool::select);
 
     for (const auto& c : snapChoices)
         snapBox.addItem (c.name, c.id);
@@ -125,11 +137,23 @@ MyPatEdAudioProcessorEditor::MyPatEdAudioProcessorEditor (MyPatEdAudioProcessor&
     newVelocityBox.setMouseDragSensitivity (400);
     newVelocityBox.textFromValueFunction = [] (double v) { return "New vel " + juce::String ((int) v); };
     newVelocityBox.valueFromTextFunction = [] (const juce::String& t) { return (double) t.retainCharacters ("0123456789").getIntValue(); };
-    newVelocityBox.setTooltip ("Velocity of new strokes. Shift+V gives it to the selected strokes");
+    newVelocityBox.setTooltip ("Velocity of new strokes. Shift+V (or the right-click menu) gives it to the selected strokes");
     newVelocityBox.onValueChange = [this] { ctx.settings.defaultVelocity = (int) newVelocityBox.getValue(); };
     newVelocityBox.updateText();
     addAndMakeVisible (newVelocityBox);
 
+    followButton.setClickingTogglesState (true);
+    followButton.setTooltip ("Auto scroll (F): the view follows the playhead");
+    followButton.onClick = [this] { ctx.settings.followPlayhead = followButton.getToggleState(); };
+    addAndMakeVisible (followButton);
+
+    feedbackButton.setClickingTogglesState (true);
+    feedbackButton.setToggleState (ctx.settings.feedback, juce::dontSendNotification);
+    feedbackButton.setTooltip ("Feedback: play strokes when you click, draw or move them (RealGuitar needs a chord held)");
+    feedbackButton.onClick = [this] { ctx.settings.feedback = feedbackButton.getToggleState(); };
+    addAndMakeVisible (feedbackButton);
+
+    // ---- Second row (right part)
     for (auto b : barChoices)
         barsBox.addItem (barText (b), b);
     barsBox.setTooltip ("Pattern length. Strokes past the end are removed (Ctrl+Z brings them back)");
@@ -161,22 +185,17 @@ MyPatEdAudioProcessorEditor::MyPatEdAudioProcessorEditor (MyPatEdAudioProcessor&
     {
         ctx.settings.showRareRows = moreRowsButton.getToggleState();
         grid.riffChanged();
+        overview.repaint();
     };
     addAndMakeVisible (moreRowsButton);
 
     // ---- Editor parts
     addAndMakeVisible (properties);
     addAndMakeVisible (grid);
-    scrollBar.addListener (this);
-    scrollBar.setAutoHide (false);
-    scrollBar.setColour (juce::ScrollBar::thumbColourId, palette::panelLight.brighter (0.35f));
-    scrollBar.setColour (juce::ScrollBar::trackColourId, palette::well);
-    addAndMakeVisible (scrollBar);
-    grid.onViewChanged = [this]
-    {
-        scrollBar.setRangeLimits (0.0, (double) juce::jmax (1, ctx.working.riff.lengthTicks), juce::dontSendNotification);
-        scrollBar.setCurrentRange (grid.getViewStart(), grid.getViewLength(), juce::dontSendNotification);
-    };
+    addAndMakeVisible (velocityLane);
+    addAndMakeVisible (overview);
+    grid.onViewChanged = [this] { velocityLane.repaint(); overview.repaint(); };
+    grid.onContextMenu = [this] { showContextMenu(); };
 
     ctx.onChanged = [this] { riffOrSelectionChanged(); };
     riffOrSelectionChanged();
@@ -193,7 +212,6 @@ MyPatEdAudioProcessorEditor::MyPatEdAudioProcessorEditor (MyPatEdAudioProcessor&
 MyPatEdAudioProcessorEditor::~MyPatEdAudioProcessorEditor()
 {
     stopTimer();
-    scrollBar.removeListener (this);
     setLookAndFeel (nullptr);
 }
 
@@ -201,14 +219,16 @@ MyPatEdAudioProcessorEditor::~MyPatEdAudioProcessorEditor()
 void MyPatEdAudioProcessorEditor::setTool (Tool tool)
 {
     ctx.settings.tool = tool;
-    selectTool.setToggleState (tool == Tool::select, juce::dontSendNotification);
-    drawTool.setToggleState (tool == Tool::draw, juce::dontSendNotification);
-    eraseTool.setToggleState (tool == Tool::erase, juce::dontSendNotification);
+
+    for (size_t i = 0; i < toolButtons.size(); ++i)
+        toolButtons[i].setToggleState (tools[i].tool == tool, juce::dontSendNotification);
 }
 
 void MyPatEdAudioProcessorEditor::riffOrSelectionChanged()
 {
     grid.riffChanged();
+    velocityLane.repaint();
+    overview.repaint();
     properties.update();
     updatePatternControls();
     repaint (headerArea);
@@ -239,11 +259,6 @@ void MyPatEdAudioProcessorEditor::updatePatternControls()
     moreRowsButton.setButtonText (hidden > 0 ? "More rows (" + juce::String (hidden) + ")" : juce::String ("More rows"));
 }
 
-void MyPatEdAudioProcessorEditor::scrollBarMoved (juce::ScrollBar*, double newRangeStart)
-{
-    grid.setViewStart (newRangeStart);
-}
-
 //==============================================================================
 void MyPatEdAudioProcessorEditor::newPattern()
 {
@@ -258,7 +273,7 @@ void MyPatEdAudioProcessorEditor::newPattern()
     ctx.working.selectAll (false);
     ctx.commit ("New pattern", before);
     grid.zoomToFit();
-    properties.setMessage ("New pattern: draw strokes with the Draw tool (6), or double-click a cell.", false);
+    properties.setMessage ("New pattern: draw strokes with Draw (6) or Strum (2), or double-click a cell.", false);
 }
 
 void MyPatEdAudioProcessorEditor::chooseAndLoadPattern()
@@ -325,11 +340,18 @@ void MyPatEdAudioProcessorEditor::chooseAndSavePattern()
             return;
         }
 
+        int muted = 0;
+        for (const auto& s : ctx.working.riff.strokes)
+            muted += s.muted ? 1 : 0;
+
         if (processor.savePatternFile (file))
         {
             ctx.syncFromProcessor();
             ctx.changed();
-            properties.setMessage ("Saved " + file.getFullPathName(), false);
+            juce::String msg = "Saved " + file.getFullPathName();
+            if (muted > 0)
+                msg << "  (" << muted << " muted " << (muted == 1 ? "stroke was" : "strokes were") << " left out)";
+            properties.setMessage (msg, false);
         }
         else
         {
@@ -338,19 +360,146 @@ void MyPatEdAudioProcessorEditor::chooseAndSavePattern()
     });
 }
 
-void MyPatEdAudioProcessorEditor::undo (bool redo)
+//==============================================================================
+void MyPatEdAudioProcessorEditor::perform (Command c)
+{
+    auto& w = ctx.working;
+    const auto& s = ctx.settings;
+    const int g = s.gridTicks;
+
+    switch (c)
+    {
+        case Command::undo:
+        case Command::redo:
+        {
+            auto& um = processor.getUndoManager();
+            if ((c == Command::redo ? um.redo() : um.undo()) && ctx.syncFromProcessor())
+                ctx.changed();
+            break;
+        }
+
+        case Command::copy:      clipboard = edit::copySelection (w); break;
+        case Command::cut:
+            clipboard = edit::copySelection (w);
+            ctx.apply ("Cut", [] (EditableRiff& e) { edit::deleteSelected (e); });
+            break;
+        case Command::paste:
+        {
+            const auto at = ctx.insertTick;
+            ctx.apply ("Paste", [at] (EditableRiff& e) { edit::paste (e, clipboard, at); });
+            break;
+        }
+        case Command::duplicate: ctx.apply ("Duplicate", [g] (EditableRiff& e) { edit::duplicateSelection (e, g); }); break;
+        case Command::remove:
+            if (w.anySelected())
+                ctx.apply ("Delete", [] (EditableRiff& e) { edit::deleteSelected (e); });
+            break;
+        case Command::clearAll:  ctx.apply ("Clear all", [] (EditableRiff& e) { e.selectAll (true); edit::deleteSelected (e); }); break;
+        case Command::selectAll: w.selectAll (true); ctx.selectionChanged(); break;
+        case Command::deselect:  w.selectAll (false); ctx.selectionChanged(); break;
+        case Command::quantizeStarts: ctx.apply ("Quantize note on", [g] (EditableRiff& e) { edit::quantizeStarts (e, g); }); break;
+        case Command::quantizeEnds:   ctx.apply ("Quantize note off", [g] (EditableRiff& e) { edit::quantizeEnds (e, g); }); break;
+        case Command::defaultVelocity:
+        {
+            const int v = s.defaultVelocity;
+            ctx.apply ("Fix velocity", [v] (EditableRiff& e) { edit::setVelocity (e, v); });
+            break;
+        }
+        case Command::mute:
+        case Command::unmute:
+        {
+            const bool m = c == Command::mute;
+            ctx.apply (m ? "Mute" : "Unmute", [m] (EditableRiff& e) { edit::setMuted (e, e.selectedIndices(), m); });
+            break;
+        }
+        case Command::deoverlap:       ctx.apply ("Deoverlap", [] (EditableRiff& e) { edit::deoverlap (e); }); break;
+        case Command::roundVelocity5:  ctx.apply ("Round velocity", [] (EditableRiff& e) { edit::roundVelocities (e, 5); }); break;
+        case Command::roundVelocity10: ctx.apply ("Round velocity", [] (EditableRiff& e) { edit::roundVelocities (e, 10); }); break;
+        case Command::loopFromSelection:
+            if (w.anySelected())
+                ctx.apply ("Loop area", [g] (EditableRiff& e) { edit::loopAreaFromSelection (e, g); });
+            break;
+        case Command::clearLoop: ctx.apply ("Clear loop area", [] (EditableRiff& e) { edit::setLoopArea (e, 0, 0); }); break;
+    }
+}
+
+void MyPatEdAudioProcessorEditor::showContextMenu()
+{
+    const auto& w = ctx.working;
+    const bool sel = w.anySelected();
+    const bool any = ! w.riff.strokes.empty();
+    auto& um = processor.getUndoManager();
+    using C = Command;
+
+    juce::PopupMenu m;
+    m.addItem ((int) C::undo, "Undo " + um.getUndoDescription() + "\tCtrl+Z", um.canUndo());
+    m.addItem ((int) C::redo, "Redo " + um.getRedoDescription() + "\tCtrl+Shift+Z", um.canRedo());
+    m.addSeparator();
+    m.addItem ((int) C::cut, "Cut\tCtrl+X", sel);
+    m.addItem ((int) C::copy, "Copy\tCtrl+C", sel);
+    m.addItem ((int) C::duplicate, "Duplicate\tCtrl+D", sel);
+    m.addItem ((int) C::paste, "Paste\tCtrl+V", ! clipboard.empty());
+    m.addItem ((int) C::remove, "Delete\tDelete", sel);
+    m.addItem ((int) C::clearAll, "Clear all\tCtrl+Delete", any);
+    m.addItem ((int) C::selectAll, "Select all\tCtrl+A", any);
+    m.addSeparator();
+    m.addItem ((int) C::mute, "Mute selected", sel);
+    m.addItem ((int) C::unmute, "Unmute selected", sel);
+    m.addItem ((int) C::deoverlap, "Deoverlap strokes", any);
+    m.addItem ((int) C::defaultVelocity, "Fix velocity to " + juce::String (ctx.settings.defaultVelocity) + "\tShift+V", sel);
+    m.addItem ((int) C::roundVelocity5, "Round velocity to 5", sel);
+    m.addItem ((int) C::roundVelocity10, "Round velocity to 10", sel);
+    m.addItem ((int) C::quantizeStarts, "Quantize note on\tQ", sel);
+    m.addItem ((int) C::quantizeEnds, "Quantize note off\tAlt+Q", sel);
+    m.addSeparator();
+    m.addItem ((int) C::loopFromSelection, "Loop area from selection\tP", sel);
+    m.addItem ((int) C::clearLoop, "Clear loop area", w.riff.hasLoopArea());
+
+    m.showMenuAsync (juce::PopupMenu::Options().withMousePosition(), [safe = juce::Component::SafePointer (this)] (int id)
+    {
+        if (safe != nullptr && id > 0)
+            safe->perform ((Command) id);
+    });
+}
+
+void MyPatEdAudioProcessorEditor::showHistoryMenu()
 {
     auto& um = processor.getUndoManager();
-    const bool done = redo ? um.redo() : um.undo();
+    const auto undos = um.getUndoDescriptions();   // most recent first
+    const auto redos = um.getRedoDescriptions();   // next first
+    const int maxItems = 30;
 
-    if (done && ctx.syncFromProcessor())
-        ctx.changed();
+    juce::PopupMenu m;
+    for (int i = juce::jmin (redos.size(), maxItems); --i >= 0;)
+        m.addItem (1000 + i, juce::String::fromUTF8 ("\xe2\x86\xbb ") + redos[i]);   // redo i+1 steps
+
+    m.addSectionHeader (undos.isEmpty() && redos.isEmpty() ? juce::String ("No history yet") : juce::String ("Now"));
+
+    for (int i = 0; i < juce::jmin (undos.size(), maxItems); ++i)
+        m.addItem (1 + i, undos[i]);                                                    // undo i+1 steps
+
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&historyButton),
+                     [safe = juce::Component::SafePointer (this)] (int id)
+    {
+        if (safe == nullptr || id <= 0)
+            return;
+
+        auto& u = safe->processor.getUndoManager();
+        if (id >= 1000)
+            for (int n = 0; n <= id - 1000; ++n) u.redo();
+        else
+            for (int n = 0; n < id; ++n) u.undo();
+
+        if (safe->ctx.syncFromProcessor())
+            safe->ctx.changed();
+    });
 }
 
 //==============================================================================
 bool MyPatEdAudioProcessorEditor::keyPressed (const juce::KeyPress& key)
 {
     using KP = juce::KeyPress;
+    using C = Command;
     const auto mods = key.getModifiers();
     const int code = key.getKeyCode();
     const bool ctrl = mods.isCommandDown() || mods.isCtrlDown();
@@ -358,42 +507,25 @@ bool MyPatEdAudioProcessorEditor::keyPressed (const juce::KeyPress& key)
     const bool alt = mods.isAltDown();
     auto& w = ctx.working;
     const auto& s = ctx.settings;
-    const int stepTicks = s.gridTicks;   // Shift+Left/Right move by the snap value, also with snap off
 
-    if (ctrl && code == 'Z') { undo (shift); return true; }
-    if (ctrl && code == 'Y') { undo (true); return true; }
-
-    if (ctrl && code == 'A') { w.selectAll (true); ctx.selectionChanged(); return true; }
-
-    if (ctrl && code == 'C') { clipboard = edit::copySelection (w); return true; }
-
-    if (ctrl && code == 'X')
+    if (ctrl)
     {
-        clipboard = edit::copySelection (w);
-        ctx.apply ("Cut", [] (EditableRiff& e) { edit::deleteSelected (e); });
-        return true;
-    }
-
-    if (ctrl && code == 'V')
-    {
-        const auto at = ctx.insertTick;
-        ctx.apply ("Paste", [at] (EditableRiff& e) { edit::paste (e, clipboard, at); });
-        return true;
-    }
-
-    if (ctrl && code == 'D')
-    {
-        const int g = s.gridTicks;
-        ctx.apply ("Duplicate", [g] (EditableRiff& e) { edit::duplicateSelection (e, g); });
-        return true;
+        switch (code)
+        {
+            case 'Z': perform (shift ? C::redo : C::undo); return true;
+            case 'Y': perform (C::redo); return true;
+            case 'A': perform (C::selectAll); return true;
+            case 'C': perform (C::copy); return true;
+            case 'X': perform (C::cut); return true;
+            case 'V': perform (C::paste); return true;
+            case 'D': perform (C::duplicate); return true;
+            default: break;
+        }
     }
 
     if (code == KP::deleteKey || code == KP::backspaceKey)
     {
-        if (ctrl)
-            ctx.apply ("Clear all", [] (EditableRiff& e) { e.selectAll (true); edit::deleteSelected (e); });
-        else if (w.anySelected())
-            ctx.apply ("Delete", [] (EditableRiff& e) { edit::deleteSelected (e); });
+        perform (ctrl ? C::clearAll : C::remove);
         return true;
     }
 
@@ -410,7 +542,7 @@ bool MyPatEdAudioProcessorEditor::keyPressed (const juce::KeyPress& key)
         {
             const bool rare = s.showRareRows;
             ctx.apply ("Change row", [dir, rare] (EditableRiff& e) { edit::moveRows (e, -dir, rare); });
-            if (const auto sel = ctx.working.selectedIndices(); ! sel.empty())
+            if (const auto sel = ctx.working.selectedIndices(); ! sel.empty() && s.feedback)
                 processor.previewStroke (ctx.working.riff.strokes[(size_t) sel.front()].note);
         }
         return true;
@@ -424,9 +556,10 @@ bool MyPatEdAudioProcessorEditor::keyPressed (const juce::KeyPress& key)
         if (shift && ! sel.empty())
         {
             const bool rare = s.showRareRows;
-            ctx.apply ("Move", [dir, stepTicks, rare, first = sel.front()] (EditableRiff& e)
+            const int step = s.gridTicks;   // the snap value, also with snap off
+            ctx.apply ("Move", [dir, step, rare, first = sel.front()] (EditableRiff& e)
             {
-                e = edit::moved (e, first, dir * stepTicks, 0, 1, rare);
+                e = edit::moved (e, first, dir * step, 0, 1, rare);
             });
         }
         else
@@ -437,21 +570,25 @@ bool MyPatEdAudioProcessorEditor::keyPressed (const juce::KeyPress& key)
             {
                 w.selectOnly (next);
                 ctx.selectionChanged();
-                processor.previewStroke (w.riff.strokes[(size_t) next].note);
+                if (s.feedback)
+                    processor.previewStroke (w.riff.strokes[(size_t) next].note);
             }
         }
         return true;
     }
 
-    if (code == KP::escapeKey) { w.selectAll (false); ctx.selectionChanged(); return true; }
+    if (code == KP::escapeKey) { perform (C::deselect); return true; }
 
     if (! ctrl && ! alt)
     {
+        if (code >= '1' && code <= '7')
+        {
+            setTool (tools[code - '1'].tool);
+            return true;
+        }
+
         switch (code)
         {
-            case '1': setTool (Tool::select); return true;
-            case '5': setTool (Tool::erase);  return true;
-            case '6': setTool (Tool::draw);   return true;
             case 'J':
                 snapBox.setSelectedId (s.snapOn ? 1 : [this] {
                     for (const auto& c : snapChoices)
@@ -459,6 +596,7 @@ bool MyPatEdAudioProcessorEditor::keyPressed (const juce::KeyPress& key)
                             return c.id;
                     return 4; }());
                 return true;
+
             case 'H':
             case 'G':
             {
@@ -467,26 +605,21 @@ bool MyPatEdAudioProcessorEditor::keyPressed (const juce::KeyPress& key)
                 grid.zoomBy (code == 'H' ? 1.5 : 1.0 / 1.5, centre);
                 return true;
             }
+
+            case 'F':
+                followButton.setToggleState (! followButton.getToggleState(), juce::sendNotification);
+                return true;
+
+            case 'P':
+                perform (C::loopFromSelection);
+                return true;
+
             default: break;
         }
     }
 
-    if (code == 'Q' && ! ctrl)
-    {
-        const int g = s.gridTicks;
-        if (alt)
-            ctx.apply ("Quantize note off", [g] (EditableRiff& e) { edit::quantizeEnds (e, g); });
-        else
-            ctx.apply ("Quantize note on", [g] (EditableRiff& e) { edit::quantizeStarts (e, g); });
-        return true;
-    }
-
-    if (code == 'V' && shift && ! ctrl)
-    {
-        const int v = s.defaultVelocity;
-        ctx.apply ("Default velocity", [v] (EditableRiff& e) { edit::setVelocity (e, v); });
-        return true;
-    }
+    if (code == 'Q' && ! ctrl) { perform (alt ? C::quantizeEnds : C::quantizeStarts); return true; }
+    if (code == 'V' && shift && ! ctrl) { perform (C::defaultVelocity); return true; }
 
     return false;
 }
@@ -512,7 +645,18 @@ void MyPatEdAudioProcessorEditor::timerCallback()
         repaint (statusArea);
 
     if (running != lastRunning || (running && tick != lastTick))
+    {
+        // Auto scroll: page the view when the playhead leaves it
+        if (running && ctx.settings.followPlayhead)
+        {
+            const double start = grid.getViewStart(), length = grid.getViewLength();
+            if (tick < start || tick > start + length * 0.95)
+                grid.setViewStart (tick - length * 0.05);
+        }
+
         grid.repaint();
+        overview.repaint();
+    }
 
     lastRunning = running;
     lastTick = tick;
@@ -601,16 +745,18 @@ void MyPatEdAudioProcessorEditor::resized()
     r.removeFromTop (6);
     toolbarArea = r.removeFromTop (40);
     r.removeFromTop (6);
-    libraryArea = r.removeFromLeft (juce::jlimit (170, 260, getWidth() / 6));
+    libraryArea = r.removeFromLeft (juce::jlimit (150, 260, getWidth() / 6 - 6));
     r.removeFromLeft (6);
     patternArea = r;
 
-    // Header: pattern name in the middle; New, Load, Save As on the right
-    presetBox = juce::Rectangle<int> (juce::jlimit (220, 340, getWidth() / 4), 24).withCentre (headerArea.getCentre());
+    // Header: pattern name in the middle; History, New, Load, Save As on the right
     auto h = headerArea.reduced (8, 5);
     saveButton.setBounds (h.removeFromRight (104));
     loadButton.setBounds (h.removeFromRight (86));
     newButton.setBounds (h.removeFromRight (64));
+    historyButton.setBounds (h.removeFromRight (100));
+    presetBox = juce::Rectangle<int> (juce::jlimit (200, 320, getWidth() / 4), 24)
+                    .withCentre ({ juce::jmin (headerArea.getCentreX(), historyButton.getX() - 130), headerArea.getCentreY() });
 
     // Transport toolbar
     auto t = toolbarArea.reduced (8, 5);
@@ -625,26 +771,34 @@ void MyPatEdAudioProcessorEditor::resized()
     t.removeFromLeft (14);
     statusArea = t;
 
-    // Pattern panel: tool row, properties bar, grid, scroll bar
+    // Pattern panel, row 1: tools, snap, new velocity, follow, feedback
     auto p = patternArea.reduced (10, 8);
-    auto tools = p.removeFromTop (30);
-    selectTool.setBounds (tools.removeFromLeft (74));
-    drawTool.setBounds (tools.removeFromLeft (70));
-    eraseTool.setBounds (tools.removeFromLeft (72));
-    tools.removeFromLeft (10);
-    snapBox.setBounds (tools.removeFromLeft (92).reduced (0, 3));
-    tools.removeFromLeft (6);
-    newVelocityBox.setBounds (tools.removeFromLeft (100).reduced (0, 3));
-    tools.removeFromLeft (6);
-    barsBox.setBounds (tools.removeFromLeft (86).reduced (0, 3));
-    tools.removeFromLeft (6);
-    sigBox.setBounds (tools.removeFromLeft (70).reduced (0, 3));
-    moreRowsButton.setBounds (tools.removeFromRight (132));
+    auto row1 = p.removeFromTop (30);
+    for (auto& b : toolButtons)
+        b.setBounds (row1.removeFromLeft (54));
+    row1.removeFromLeft (10);
+    snapBox.setBounds (row1.removeFromLeft (90).reduced (0, 3));
+    row1.removeFromLeft (6);
+    newVelocityBox.setBounds (row1.removeFromLeft (100).reduced (0, 3));
+    feedbackButton.setBounds (row1.removeFromRight (104));
+    followButton.setBounds (row1.removeFromRight (90));
 
+    // Row 2: properties of the selection; pattern length, time signature, more rows on the right
     p.removeFromTop (4);
-    properties.setBounds (p.removeFromTop (28));
+    auto row2 = p.removeFromTop (28);
+    moreRowsButton.setBounds (row2.removeFromRight (128));
+    row2.removeFromRight (4);
+    sigBox.setBounds (row2.removeFromRight (66).reduced (0, 2));
+    row2.removeFromRight (6);
+    barsBox.setBounds (row2.removeFromRight (84).reduced (0, 2));
+    row2.removeFromRight (10);
+    properties.setBounds (row2);
+
+    // Grid, velocity lane, overview
     p.removeFromTop (6);
-    scrollBar.setBounds (p.removeFromBottom (12).withTrimmedLeft (StrokeGrid::labelWidth));
+    overview.setBounds (p.removeFromBottom (24));
+    p.removeFromBottom (4);
+    velocityLane.setBounds (p.removeFromBottom (juce::jlimit (44, 80, p.getHeight() / 6)));
     p.removeFromBottom (2);
     grid.setBounds (p);
 

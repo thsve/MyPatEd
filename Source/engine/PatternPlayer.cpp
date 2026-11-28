@@ -25,6 +25,12 @@ namespace rgpe
         s.lengthTicks = juce::jmax (0, riff.lengthTicks);
         s.bpm = riff.bpm > 0.0 ? riff.bpm : 120.0;
 
+        if (riff.hasLoopArea())
+        {
+            s.loopStart = riff.loopStart;
+            s.loopEnd = riff.loopEnd;
+        }
+
         const int count = juce::jmin ((int) riff.strokes.size(), maxStrokes);
         s.events.reserve ((size_t) count * 2);
 
@@ -32,7 +38,7 @@ namespace rgpe
         {
             const auto& st = riff.strokes[(size_t) i];
 
-            if (st.tick < 0 || st.tick >= s.lengthTicks || st.note < 0 || st.note > 127)
+            if (st.muted || st.tick < 0 || st.tick >= s.lengthTicks || st.note < 0 || st.note > 127)
                 continue;
 
             s.events.push_back ({ st.tick, i, st.note, juce::jlimit (1, 127, st.velocity) });
@@ -313,13 +319,14 @@ namespace rgpe
         handleInput (midi, settings.latch, scratch);
 
         // Where are we? The host when it plays (and sync is on), else the own transport
-        bool run = false;
+        bool run = false, fromHost = false;
         double q0 = 0.0, quartersPerSample = 0.0;
         const double bpm = host.bpm > 0.0 ? host.bpm : (sched.bpm > 0.0 ? sched.bpm : settings.fallbackBpm);
 
         if (settings.sync && host.isPlaying)
         {
             run = true;
+            fromHost = true;
             q0 = host.ppqPosition;
             quartersPerSample = bpm / 60.0 / sampleRate;
             ownWasPlaying = false;
@@ -357,78 +364,83 @@ namespace rgpe
         const double perSample = quartersPerSample * speed;   // pattern quarters per sample
         const double pt1 = pt0 + numSamples * perSample;
 
-        const bool continuous = wasRunning && std::abs (pt0 - expectedPos) <= jumpTolerance;
+        // The part of the pattern that loops: the loop area for the own transport, else all of it
+        const double tpq = ticksPerQuarter;
+        const int L = sched.lengthTicks;
+        int w0 = 0, w1 = L;
+
+        if (! fromHost && sched.loopEnd > sched.loopStart)
+        {
+            w0 = juce::jlimit (0, L, sched.loopStart);
+            w1 = juce::jlimit (w0, L, sched.loopEnd);
+        }
+
+        const bool sameWindow = w0 == windowStart && w1 == windowEnd;
+        windowStart = w0;
+        windowEnd = w1;
+
+        const bool continuous = wasRunning && sameWindow && std::abs (pt0 - expectedPos) <= jumpTolerance;
 
         if (wasRunning && ! continuous)
-            stopStrokes (scratch, 0);   // locate or loop in the host
+            stopStrokes (scratch, 0);   // locate or loop in the host, or a new loop area
 
         wasRunning = true;
         running.store (true);
         expectedPos = pt1;
 
-        // The block covers the pattern ticks whose nearest sample is 0 .. numSamples-1: from half a
-        // sample before its start to half a sample before its end. An event exactly on a block
-        // boundary therefore lands at sample 0 of the later block, never twice and never lost.
-        const double tpq = ticksPerQuarter;
-        const double L = sched.lengthTicks;
+        // The block covers the ticks whose nearest sample is 0 .. numSamples-1: from half a sample
+        // before its start to half a sample before its end. An event exactly on a block boundary
+        // therefore lands at sample 0 of the later block, never twice and never lost.
+        // Positions below are in "loop time": ticks since the start, counting the loop's length.
+        const double loopLength = w1 - w0;
         const double b = (pt0 + (numSamples - 0.5) * perSample) * tpq;
         double a = continuous ? nextFromTick : (pt0 - 0.5 * perSample) * tpq;
 
-        if (L > 0.0 && ! sched.events.empty() && b > 0.0 && a < b)
+        if (loopLength > 0.0 && ! sched.events.empty() && b > 0.0 && a < b)
         {
             a = juce::jmax (0.0, a);
 
-            auto sampleFor = [&] (double absTick)
+            auto sampleFor = [&] (double loopTick)
             {
-                return juce::jlimit (0, numSamples - 1, (int) std::llround ((absTick / tpq - pt0) / perSample));
+                return juce::jlimit (0, numSamples - 1, (int) std::llround ((loopTick / tpq - pt0) / perSample));
             };
 
-            // Note-offs that fall exactly on the loop point (tick == L) sit at the end of the list
-            const auto endOffs = std::lower_bound (sched.events.begin(), sched.events.end(), sched.lengthTicks,
-                                                   [] (const PlaySchedule::Event& e, int t) { return e.tick < t; });
+            auto byTick = [] (const PlaySchedule::Event& e, double t) { return (double) e.tick < t; };
+            const auto first = std::lower_bound (sched.events.begin(), sched.events.end(), (double) w0, byTick);
+            const auto last  = std::lower_bound (first, sched.events.end(), (double) w1, byTick);   // offs at w1 excluded
 
-            auto cycle = (juce::int64) std::floor (a / L);
+            auto cycle = (juce::int64) std::floor (a / loopLength);
             double pos = a;
 
             while (pos < b)
             {
-                const double cycleStart = (double) cycle * L;
+                const double cycleStart = (double) cycle * loopLength;
 
-                // At a loop point: end the previous pass (its offs at tick L, then anything still ringing)
+                // At the loop point: end everything of the previous pass (also its note-offs at w1)
                 if (cycle >= 1 && pos == cycleStart)
-                {
-                    const int s = sampleFor (cycleStart);
-
-                    for (auto it = endOffs; it != sched.events.end(); ++it)
-                        strokeOff (*it, s, scratch);
-
-                    stopStrokes (scratch, s);
-                }
+                    stopStrokes (scratch, sampleFor (cycleStart));
 
                 if (! settings.loop && cycle >= 1)
                     break;
 
-                const double segEnd = juce::jmin (b, cycleStart + L);
-                const double lo = pos - cycleStart;
-                const double hi = segEnd - cycleStart;
+                const double segEnd = juce::jmin (b, cycleStart + loopLength);
+                const double lo = w0 + (pos - cycleStart);
+                const double hi = w0 + (segEnd - cycleStart);
 
-                auto it = std::lower_bound (sched.events.begin(), endOffs, lo,
-                                            [] (const PlaySchedule::Event& e, double t) { return (double) e.tick < t; });
-
-                for (; it != endOffs && (double) it->tick < hi; ++it)
+                for (auto it = std::lower_bound (first, last, lo, byTick); it != last && (double) it->tick < hi; ++it)
                 {
-                    const double absTick = cycleStart + it->tick;
-                    const int sample = sampleFor (absTick);
+                    const double loopTick = cycleStart + (it->tick - w0);
+                    const int sample = sampleFor (loopTick);
 
                     if (it->velocity == 0)
                         strokeOff (*it, sample, scratch);
                     else
-                        strokeOn (*it, (juce::int64) absTick, sample, scratch);
+                        strokeOn (*it, (juce::int64) loopTick, sample, scratch);
                 }
 
                 pos = segEnd;
 
-                if (segEnd < cycleStart + L)
+                if (segEnd < cycleStart + loopLength)
                     break;
 
                 ++cycle;
@@ -437,11 +449,11 @@ namespace rgpe
 
         nextFromTick = b;
 
-        if (L > 0.0)
+        if (loopLength > 0.0)
         {
             const double p = juce::jmax (0.0, b);
-            patternTick.store (settings.loop ? std::fmod (p, L) : juce::jmin (p, L));
-            finished.store (! settings.loop && p >= L);
+            patternTick.store (w0 + (settings.loop ? std::fmod (p, loopLength) : juce::jmin (p, loopLength)));
+            finished.store (! settings.loop && p >= loopLength);
         }
 
         handlePreviews (numSamples, scratch);

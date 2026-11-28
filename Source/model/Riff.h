@@ -17,6 +17,7 @@ namespace rgpe
         int note = 17;          // Stroke Map note 1..22
         int velocity = 100;     // 1..127
         int channel = 1;        // 1..16; factory files use 1..4 (see PLAN.md, open questions)
+        bool muted = false;     // Mute tool: kept in the riff but not played, and left out of saved files
 
         int end() const noexcept { return tick + length; }
         bool operator== (const Stroke&) const = default;
@@ -44,12 +45,14 @@ namespace rgpe
         int keySharpsOrFlats = 0;                // -7..7
         bool keyIsMinor = false;
         int sourcePpq = 0;                       // resolution of the file it came from (0 = new riff)
+        int loopStart = 0, loopEnd = 0;          // loop area for the plugin's own Play (end <= start: the whole pattern)
 
         std::vector<Stroke> strokes;             // sorted by tick, then note
         std::vector<ControlEvent> controls;      // sorted by tick
 
         int barLengthTicks() const noexcept;
         int numBars() const noexcept;            // rounded up
+        bool hasLoopArea() const noexcept { return loopEnd > loopStart && (loopStart > 0 || loopEnd < lengthTicks); }
         void sortEvents();
 
         bool operator== (const Riff&) const = default;

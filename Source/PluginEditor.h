@@ -4,16 +4,16 @@
 
 #include "PluginProcessor.h"
 #include "ui/EditContext.h"
+#include "ui/Lanes.h"
 #include "ui/PatLookAndFeel.h"
 #include "ui/PropertiesBar.h"
 #include "ui/StrokeGrid.h"
 
-// Main window: header (pattern name, New, Load, Save As), transport toolbar, library placeholder,
-// and the pattern editor (tool row, properties bar, stroke grid, scroll bar).
-// Shortcut keys follow Riffer (see PLAN.md, phase 3).
+// Main window: header (pattern name, History, New, Load, Save As), transport toolbar, library
+// placeholder, and the pattern editor: tool row, properties bar, stroke grid, velocity lane and
+// overview. Shortcut keys and the right-click menu follow Riffer (see PLAN.md, phase 3).
 class MyPatEdAudioProcessorEditor final : public juce::AudioProcessorEditor,
-                                          private juce::Timer,
-                                          private juce::ScrollBar::Listener
+                                          private juce::Timer
 {
 public:
     explicit MyPatEdAudioProcessorEditor (MyPatEdAudioProcessor&);
@@ -23,12 +23,20 @@ public:
     void resized() override;
     bool keyPressed (const juce::KeyPress&) override;
 
-    static constexpr int defaultWidth = 1100, defaultHeight = 680;
-    static constexpr int minWidth = 900, minHeight = 540;
+    static constexpr int defaultWidth = 1180, defaultHeight = 720;
+    static constexpr int minWidth = 1000, minHeight = 580;
+
+    // Editing commands, shared by the keys and the right-click menu
+    enum class Command
+    {
+        undo = 1, redo, cut, copy, paste, duplicate, remove, clearAll, selectAll, deselect,
+        quantizeStarts, quantizeEnds, defaultVelocity, mute, unmute, deoverlap, roundVelocity5,
+        roundVelocity10, loopFromSelection, clearLoop
+    };
+    void perform (Command);
 
 private:
     void timerCallback() override;
-    void scrollBarMoved (juce::ScrollBar*, double newRangeStart) override;
     void paintStatus (juce::Graphics&, juce::Rectangle<int> area);
     void chooseAndLoadPattern();
     void chooseAndSavePattern();
@@ -36,13 +44,15 @@ private:
     void setTool (rgpe::Tool);
     void riffOrSelectionChanged();
     void updatePatternControls();
-    void undo (bool redo);
+    void showContextMenu();
+    void showHistoryMenu();
 
     MyPatEdAudioProcessor& processor;
     PatLookAndFeel lookAndFeel;
     rgpe::EditContext ctx;
 
     // Header
+    juce::TextButton historyButton { juce::String::fromUTF8 ("History \xe2\x96\xbe") };
     juce::TextButton newButton { "New" };
     juce::TextButton loadButton { juce::String::fromUTF8 ("Load\xe2\x80\xa6") };
     juce::TextButton saveButton { juce::String::fromUTF8 ("Save As\xe2\x80\xa6") };
@@ -51,15 +61,20 @@ private:
     juce::TextButton playButton { "Play" }, loopButton { "Loop" }, syncButton { "Sync" }, latchButton { "Latch" };
     juce::ComboBox speedBox, channelBox;
 
-    // Pattern tool row
-    juce::TextButton selectTool { "Select" }, drawTool { "Draw" }, eraseTool { "Erase" };
-    juce::ComboBox snapBox, barsBox, sigBox;
+    // Pattern tool row: the seven tools (keys 1-7), snap, velocity of new strokes, follow, feedback
+    std::array<juce::TextButton, 7> toolButtons;
+    juce::ComboBox snapBox;
     juce::Slider newVelocityBox;
+    juce::TextButton followButton { "Follow" }, feedbackButton { "Feedback" };
+
+    // Second row, right of the properties: pattern length, time signature, more rows
+    juce::ComboBox barsBox, sigBox;
     juce::TextButton moreRowsButton { "More rows" };
 
     PropertiesBar properties;
     StrokeGrid grid;
-    juce::ScrollBar scrollBar { false };
+    VelocityLane velocityLane;
+    Overview overview;
 
     using ButtonAttachment = juce::AudioProcessorValueTreeState::ButtonAttachment;
     using ComboAttachment  = juce::AudioProcessorValueTreeState::ComboBoxAttachment;

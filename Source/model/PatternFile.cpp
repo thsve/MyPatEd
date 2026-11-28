@@ -287,13 +287,15 @@ namespace rgpe
             notes.addEvent (juce::MidiMessage::textMetaEvent (3, riff.name).withTimeStamp (0));
 
         for (const auto& s : riff.strokes)   // note-off = note-on with velocity 0, like the factory files
-            notes.addEvent (juce::MidiMessage::noteOn (s.channel, s.note, (juce::uint8) 0).withTimeStamp (toFile (s.end())));
+            if (! s.muted)
+                notes.addEvent (juce::MidiMessage::noteOn (s.channel, s.note, (juce::uint8) 0).withTimeStamp (toFile (s.end())));
 
         for (const auto& e : riff.controls)
             notes.addEvent (juce::MidiMessage::controllerEvent (e.channel, e.controller, e.value).withTimeStamp (toFile (e.tick)));
 
         for (const auto& s : riff.strokes)
-            notes.addEvent (juce::MidiMessage::noteOn (s.channel, s.note, (juce::uint8) s.velocity).withTimeStamp (toFile (s.tick)));
+            if (! s.muted)
+                notes.addEvent (juce::MidiMessage::noteOn (s.channel, s.note, (juce::uint8) s.velocity).withTimeStamp (toFile (s.tick)));
 
         notes.addEvent (juce::MidiMessage::endOfTrack().withTimeStamp (end));
 

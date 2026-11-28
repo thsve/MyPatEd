@@ -9,7 +9,8 @@
 // riff with its selection, the edit settings, and the way changes reach the processor.
 namespace rgpe
 {
-    enum class Tool { select, draw, erase };
+    // Riffer's tools, numbered like its keys: 1 Select, 2 Strum, 3 Split, 4 Glue, 5 Erase, 6 Draw, 7 Mute
+    enum class Tool { select, strum, split, glue, erase, draw, mute };
 
     struct EditSettings
     {
@@ -19,6 +20,8 @@ namespace rgpe
         int defaultVelocity = 100;
         bool showRareRows = false;
         int lastLength = ticksPerQuarter / 4;  // length of new strokes (the last one drawn or resized)
+        bool feedback = true;                  // play strokes when they're clicked, drawn or moved
+        bool followPlayhead = false;           // auto scroll (F)
 
         int grid() const noexcept { return snapOn ? gridTicks : 1; }
         int minLength() const noexcept { return snapOn ? gridTicks : ticksPerQuarter / 32; }

@@ -19,6 +19,9 @@ namespace rgpe
         const juce::Identifier keyId       { "key" };
         const juce::Identifier minorId     { "minor" };
         const juce::Identifier ppqId       { "sourcePpq" };
+        const juce::Identifier loopStartId { "loopStart" };
+        const juce::Identifier loopEndId   { "loopEnd" };
+        const juce::Identifier mutedId     { "m" };
 
         const juce::Identifier tickId      { "t" };
         const juce::Identifier lenId       { "l" };
@@ -65,7 +68,9 @@ namespace rgpe
          .setProperty (hasKeyId, riff.hasKey, nullptr)
          .setProperty (keyId, riff.keySharpsOrFlats, nullptr)
          .setProperty (minorId, riff.keyIsMinor, nullptr)
-         .setProperty (ppqId, riff.sourcePpq, nullptr);
+         .setProperty (ppqId, riff.sourcePpq, nullptr)
+         .setProperty (loopStartId, riff.loopStart, nullptr)
+         .setProperty (loopEndId, riff.loopEnd, nullptr);
 
         for (const auto& s : riff.strokes)
         {
@@ -75,6 +80,8 @@ namespace rgpe
              .setProperty (noteId, s.note, nullptr)
              .setProperty (velId, s.velocity, nullptr)
              .setProperty (chanId, s.channel, nullptr);
+            if (s.muted)
+                c.setProperty (mutedId, true, nullptr);
             v.appendChild (c, nullptr);
         }
 
@@ -107,6 +114,8 @@ namespace rgpe
         r.keySharpsOrFlats   = juce::jlimit (-7, 7, (int) v.getProperty (keyId, 0));
         r.keyIsMinor         = (bool) v.getProperty (minorId, false);
         r.sourcePpq          = (int) v.getProperty (ppqId, 0);
+        r.loopStart          = juce::jmax (0, (int) v.getProperty (loopStartId, 0));
+        r.loopEnd            = juce::jmax (0, (int) v.getProperty (loopEndId, 0));
 
         for (const auto& c : v)
         {
@@ -118,6 +127,7 @@ namespace rgpe
                 s.note     = (int) c.getProperty (noteId, 17);
                 s.velocity = juce::jlimit (1, 127, (int) c.getProperty (velId, 100));
                 s.channel  = juce::jlimit (1, 16, (int) c.getProperty (chanId, 1));
+                s.muted    = (bool) c.getProperty (mutedId, false);
                 r.strokes.push_back (s);
             }
             else if (c.hasType (ccType))

@@ -1,5 +1,6 @@
 #include <juce_core/juce_core.h>
 
+#include "model/PatternFile.h"
 #include "model/RiffEdit.h"
 #include "model/StrokeMap.h"
 
@@ -200,6 +201,99 @@ public:
 };
 
 static RiffEditTests riffEditTests;
+
+class RiffEditTools3bTests final : public juce::UnitTest
+{
+public:
+    RiffEditTools3bTests() : juce::UnitTest ("Riff editing: tools", "MyPatEd") {}
+
+    void runTest() override
+    {
+        beginTest ("Split");
+        {
+            auto e = make();
+            e.selected = { 1, 0, 0 };
+            expect (edit::split (e, 0, s16));
+            expectEquals ((int) e.riff.strokes.size(), 4);
+            expectEquals (e.riff.strokes[0].length, s16);
+            expectEquals (e.riff.strokes[1].tick, s16);
+            expectEquals (e.riff.strokes[1].end(), q / 2);
+            expect (e.selected[0] != 0 && e.selected[1] != 0);   // both halves stay selected
+            expect (! edit::split (e, 0, 0));                      // not inside the stroke
+            expect (! edit::split (e, 0, s16));
+        }
+
+        beginTest ("Glue with the next stroke on the row");
+        {
+            auto e = make();
+            e.riff.strokes.push_back ({ 3 * q, s16, 17, 70, 1 });
+            e.normalise();
+            expect (edit::glueWithNext (e, 1));
+            expectEquals ((int) e.riff.strokes.size(), 3);
+            expectEquals (e.riff.strokes[1].tick, q);
+            expectEquals (e.riff.strokes[1].end(), 3 * q + s16);
+            expect (! edit::glueWithNext (e, 0));   // no other Bass I
+        }
+
+        beginTest ("Mute: kept, but not saved to files");
+        {
+            auto e = make();
+            edit::setMuted (e, { 1 }, true);
+            expect (e.riff.strokes[1].muted);
+
+            juce::MemoryOutputStream out;
+            writePattern (e.riff, out);
+            juce::MemoryInputStream in (out.getData(), out.getDataSize(), false);
+            const auto back = readPattern (in);
+            expectEquals ((int) back.riff.strokes.size(), 2);
+
+            expect (riffFromValueTree (riffToValueTree (e.riff)) == e.riff);   // kept in the plugin state
+        }
+
+        beginTest ("Deoverlap and velocity rounding");
+        {
+            auto e = make();
+            e.riff.strokes = { { 0, q, 17, 93, 1 }, { q / 2, q, 17, 87, 1 }, { 2 * q, q, 17, 90, 1 }, { 2 * q, q, 17, 90, 2 } };
+            e.normalise();
+            edit::deoverlap (e);
+            expectEquals (e.riff.strokes[0].length, q / 2);
+            expectEquals (e.riff.strokes[1].length, q);       // ends at 1.5q, before the next at 2q
+            expectEquals (e.riff.strokes[2].length, q);       // doubled: left alone
+
+            e.selectAll (true);
+            edit::roundVelocities (e, 10);
+            expectEquals (e.riff.strokes[0].velocity, 90);
+            expectEquals (e.riff.strokes[1].velocity, 90);
+            edit::roundVelocities (e, 5);
+            expectEquals (e.riff.strokes[0].velocity, 90);
+        }
+
+        beginTest ("Loop area: set, from the selection, cleared when it covers everything");
+        {
+            auto e = make();
+            edit::setLoopArea (e, 2 * q, q);   // either order
+            expectEquals (e.riff.loopStart, q);
+            expectEquals (e.riff.loopEnd, 2 * q);
+            expect (e.riff.hasLoopArea());
+
+            e.selected = { 0, 1, 0 };
+            edit::loopAreaFromSelection (e, q);   // only Full down (at q) is selected
+            expectEquals (e.riff.loopStart, q);
+            expectEquals (e.riff.loopEnd, 2 * q);   // Full down ends at q + 1/16: widened to 2q
+
+            edit::setLoopArea (e, 0, e.riff.lengthTicks);
+            expect (! e.riff.hasLoopArea());
+            expectEquals (e.riff.loopEnd, 0);
+
+            edit::setLoopArea (e, q, 3 * q);
+            edit::setBars (e, 1);
+            expectEquals (e.riff.loopEnd, 3 * q);
+            expect (riffFromValueTree (riffToValueTree (e.riff)) == e.riff);
+        }
+    }
+};
+
+static RiffEditTools3bTests riffEditTools3bTests;
 
 #include "model/TimeFormat.h"
 

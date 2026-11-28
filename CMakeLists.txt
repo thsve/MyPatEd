@@ -42,6 +42,7 @@ target_sources(MyPatEd
         Source/Parameters.cpp
         Source/ui/StrokeGrid.cpp
         Source/ui/PropertiesBar.cpp
+        Source/ui/Lanes.cpp
         ${MYPATED_CORE_SOURCES})
 
 target_include_directories(MyPatEd PRIVATE Source)

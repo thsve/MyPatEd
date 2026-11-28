@@ -67,8 +67,24 @@ namespace rgpe
         // Left/Right arrows: the previous/next stroke on the same row as the selected one
         int neighbourOnRow (const EditableRiff&, int index, int direction);
 
+        // ---- Tools (phase 3b)
+        // Split: two strokes at atTick (both parts at least 1 tick); false if it can't split there
+        bool split (EditableRiff&, int index, int atTick);
+        // Glue: joins the stroke with the next one on its row; false if there's none
+        bool glueWithNext (EditableRiff&, int index);
+        void setMuted (EditableRiff&, const std::vector<int>& indices, bool muted);
+
+        // Right-click menu
+        void deoverlap (EditableRiff&);                    // trims strokes that overlap the next on their row
+        void roundVelocities (EditableRiff&, int step);    // selected strokes, to the nearest step (5, 10)
+
         // ---- Pattern
         void setBars (EditableRiff&, int bars);                         // drops strokes past the end
         void setTimeSignature (EditableRiff&, int numerator, int denominator);   // keeps the number of bars
+
+        // Loop area for the own Play (0, 0 = whole pattern)
+        void setLoopArea (EditableRiff&, int start, int end);
+        // P: from the first selected start to the last selected end, widened to the grid
+        void loopAreaFromSelection (EditableRiff&, int grid);
     }
 }

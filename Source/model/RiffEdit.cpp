@@ -45,6 +45,12 @@ namespace rgpe
             riff.strokes.push_back (s);
             selected.push_back (sel);
         }
+
+        // Loop area inside the pattern; an empty or whole-pattern one is stored as "none"
+        riff.loopStart = juce::jlimit (0, L, riff.loopStart);
+        riff.loopEnd = juce::jlimit (0, L, riff.loopEnd);
+        if (! riff.hasLoopArea())
+            riff.loopStart = riff.loopEnd = 0;
     }
 
     int EditableRiff::numSelected() const noexcept
@@ -386,6 +392,104 @@ namespace rgpe
                     return i;
 
             return -1;
+        }
+
+        bool split (EditableRiff& e, int index, int atTick)
+        {
+            if (index < 0 || index >= (int) e.riff.strokes.size())
+                return false;
+
+            auto s = e.riff.strokes[(size_t) index];
+            if (atTick <= s.tick || atTick >= s.end())
+                return false;
+
+            auto second = s;
+            second.tick = atTick;
+            second.length = s.end() - atTick;
+            e.riff.strokes[(size_t) index].length = atTick - s.tick;
+            e.riff.strokes.push_back (second);
+            e.selected.push_back (e.selected[(size_t) index]);
+            e.normalise();
+            return true;
+        }
+
+        bool glueWithNext (EditableRiff& e, int index)
+        {
+            const int next = neighbourOnRow (e, index, 1);
+            if (index < 0 || next < 0)
+                return false;
+
+            auto& s = e.riff.strokes[(size_t) index];
+            s.length = juce::jmax (s.length, e.riff.strokes[(size_t) next].end() - s.tick);
+            deleteStroke (e, next);
+            e.normalise();
+            return true;
+        }
+
+        void setMuted (EditableRiff& e, const std::vector<int>& indices, bool muted)
+        {
+            for (auto i : indices)
+                if (i >= 0 && i < (int) e.riff.strokes.size())
+                    e.riff.strokes[(size_t) i].muted = muted;
+        }
+
+        void deoverlap (EditableRiff& e)
+        {
+            for (size_t i = 0; i < e.riff.strokes.size(); ++i)
+            {
+                const int next = neighbourOnRow (e, (int) i, 1);
+                if (next < 0)
+                    continue;
+
+                auto& s = e.riff.strokes[i];
+                const int nextTick = e.riff.strokes[(size_t) next].tick;
+
+                if (s.end() > nextTick && nextTick > s.tick)   // doubled strokes (same start) are left alone
+                    s.length = nextTick - s.tick;
+            }
+
+            e.normalise();
+        }
+
+        void roundVelocities (EditableRiff& e, int step)
+        {
+            if (step <= 1)
+                return;
+
+            for (auto i : e.selectedIndices())
+            {
+                auto& v = e.riff.strokes[(size_t) i].velocity;
+                v = juce::jlimit (1, 127, (int) std::floor ((double) v / step + 0.5) * step);
+            }
+        }
+
+        void setLoopArea (EditableRiff& e, int start, int end)
+        {
+            e.riff.loopStart = juce::jmin (start, end);
+            e.riff.loopEnd = juce::jmax (start, end);
+            e.normalise();
+        }
+
+        void loopAreaFromSelection (EditableRiff& e, int grid)
+        {
+            const auto sel = e.selectedIndices();
+            if (sel.empty())
+                return;
+
+            int start = e.riff.lengthTicks, end = 0;
+            for (auto i : sel)
+            {
+                start = juce::jmin (start, e.riff.strokes[(size_t) i].tick);
+                end = juce::jmax (end, e.riff.strokes[(size_t) i].end());
+            }
+
+            if (grid > 1)
+            {
+                start = start / grid * grid;
+                end = (end + grid - 1) / grid * grid;
+            }
+
+            setLoopArea (e, start, end);
         }
 
         void setBars (EditableRiff& e, int bars)

@@ -160,7 +160,7 @@ tests/                     juce::UnitTest console app (MyPatEdTests), registered
 | **0. Scaffold** ✅ | Repo, JUCE submodule, CMake presets, look and feel, empty editor in the MyLFO style, processor with MIDI in/out and silent stereo out, Stroke Map table, test project, pluginval | Builds, tests and pluginval pass. You load it in Cubase, Bitwig and Unify and route its MIDI to RealGuitar (it sends a test strum on transport start) |
 | **1. Model and files** ✅ | Riff model, read/write pattern `.mid` | Round-trip test over all 1,253 factory files: same strokes, timing and velocities |
 | **2. Playback** ✅ | Host sync, own transport, loop, chord pass-through and latch, sample-accurate output, note-offs on stop/loop/bypass, preview | A loaded factory pattern plays into RealGuitar in sync |
-| **3. Editor** (3a ✅, 3b next) | Stroke grid, tools, velocity lane, properties bar, snap/quantize, zoom/overview, undo history, shortcut keys | Patterns can be drawn and edited with mouse and keys |
+| **3. Editor** ✅ | Stroke grid, tools, velocity lane, properties bar, snap/quantize, zoom/overview, undo history, shortcut keys | Patterns can be drawn and edited with mouse and keys |
 | **4. Library** | Browser for Factory / User, filters, ReadMe info, audition, previous/next, favorites, save to the user folder | Any factory pattern is found, auditioned and loaded in a few clicks |
 | **5. Chords and note names** | Chord lane, chord picker, Key/transpose, chord output, voicing model, note display, check sheet | Names match RealGuitar on the check sheet for Steel and Classic |
 | **6. Riffer extras** | Dice, humanize, swing, time stretch, drag MIDI to host, export, presets | — |
@@ -211,7 +211,16 @@ Split in two steps, so the grid can be tried in a host first.
 - **Keys (Riffer's):** 1 Select, 6 Draw, 5 Erase · Delete/Backspace delete, Ctrl+Delete clear all · Ctrl+A/C/X/V/D · Ctrl+Z undo, Ctrl+Shift+Z / Ctrl+Y redo · Up/Down change the row (= stroke type) · Left/Right previous/next stroke on the row · Shift+Left/Right move by the snap value · Ctrl+Up/Down velocity ±1, Ctrl+Shift ±10 · Q quantize note on, Alt+Q note off · J snap on/off · H/G zoom in/out (around the playhead while playing) · Shift+V default velocity · Esc deselect.
 - **Window snapshot tool:** `MyPatEdSnapshot <out.png> [pattern.mid] [width height] [right]` renders the window offscreen, to check the layout without a host. Found and fixed: the window always opened at its minimum size (since phase 0), because `setResizeLimits` resized and saved the size before the default was applied.
 
-**3b (next):** velocity lane, the Strum / Split / Glue / Mute tools (keys 2, 3, 4, 7), loop area (P), auto scroll (F), overview, history panel, feedback on/off, fixed velocity.
+**3b (2026-11-28): the rest of Riffer's editor** ✅ host-tested in Cubase and Unify 2 (Steel String)
+- **Tools 1–7** (Riffer's keys): Select, **Strum** (click and drag up = down strum, down = up strum; Shift muted, Alt slow, Ctrl top strum), **Split** (cut at the grid line; also Ctrl+Alt-click with Select), **Glue** (join with the next stroke on the row), Erase, Draw, **Mute** (toggles the clicked stroke, or all selected when it's one of them).
+- **Muted strokes** (`Stroke::muted`): drawn hollow with a slash, not played, kept in the plugin state, and left out of saved `.mid` files (Save As says how many).
+- **Velocity lane** under the grid: drag a bar (the other selected strokes follow by the same amount); with Draw, drag across to draw velocities; Shift = steps of 10; wheel = selected ±1 (Shift ±10).
+- **Overview** (Riffer's thumbnail, replaces the scroll bar): the whole pattern in small with the visible part as a frame. Drag the frame to scroll, its edges to zoom, click to jump, double-click for the whole pattern.
+- **Loop area** (`Riff::loopStart/loopEnd`, saved with the project, not in files): drag in the ruler, P = from the selection, double-click the ruler to clear. The plugin's own **Play** loops it; host sync always plays the whole pattern (the song decides the position).
+- **Follow** (F): auto scroll with the playhead. **Feedback** on/off: whether clicking, drawing or moving plays strokes.
+- **History ▾** (header): the undo steps as a list; pick one to go back or forward to it.
+- **Right-click menu**: undo/redo, cut/copy/duplicate/paste/delete/clear all/select all, mute/unmute selected, deoverlap, fix velocity (to New vel), round velocity to 5/10, quantize note on/off, loop area from selection, clear loop area.
+- **Window:** default 1180 × 720, minimum 1000 × 580 (the tool row needs the room). The snapshot tool takes key presses: `MyPatEdSnapshot out.png pattern.mid 1180 720 right shift+right p 7`.
 
 ---
 

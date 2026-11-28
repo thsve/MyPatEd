@@ -183,6 +183,45 @@ public:
             expect (minBalance >= 0, "a note-off before its note-on");
         }
 
+        beginTest ("Muted strokes aren't played");
+        {
+            Rig rig;
+            auto riff = oneBar();
+            riff.strokes[1].muted = true;   // Full down
+            rig.player.setRiff (riff);
+            rig.run (4, 24000, [] (auto s) { return Rig::playingFrom (s); });
+            expectEquals (rig.count (true), 4);
+            expectEquals (rig.count (true, 17), 0);
+        }
+
+        beginTest ("Loop area: the own Play loops it; host sync plays the whole pattern");
+        {
+            auto riff = oneBar();
+            riff.loopStart = q;          // beats 2 and 3: Full down, Full up, Muted down
+            riff.loopEnd = 3 * q;
+
+            Rig own;
+            own.player.setRiff (riff);
+            own.settings.sync = false;
+            own.settings.ownPlay = true;
+            own.run (4, 24000, [] (auto) { return TransportInfo { false, 0.0, 120.0 }; });   // 4 quarters = 2 passes
+
+            std::vector<juce::int64> ons;
+            std::vector<int> notes;
+            for (const auto& e : own.events)
+                if (e.on) { ons.push_back (e.time); notes.push_back (e.note); }
+
+            const std::vector<juce::int64> expected { 0, 12000, 24000, 48000, 60000, 72000 };
+            expect (ons == expected, "loop-area note-on times");
+            expect (notes == std::vector<int> { 17, 18, 19, 17, 18, 19 });
+            expect (own.player.getPatternTick() >= q && own.player.getPatternTick() < 3 * q);
+
+            Rig host;
+            host.player.setRiff (riff);
+            host.run (4, 24000, [] (auto s) { return Rig::playingFrom (s); });
+            expectEquals (host.count (true), 5);
+        }
+
         beginTest ("Velocities kept; every stroke on the output channel");
         {
             Rig rig;

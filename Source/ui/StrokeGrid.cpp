@@ -10,6 +10,14 @@ using namespace rgpe;
 
 namespace
 {
+    // Strum tool: note for a family (0 full, 1 muted, 2 slow, 3 top) and direction
+    int strumNote (int family, bool up)
+    {
+        static const int down[] = { 17, 19, 21, 4 };
+        static const int upNotes[] = { 18, 20, 22, 5 };
+        return up ? upNotes[juce::jlimit (0, 3, family)] : down[juce::jlimit (0, 3, family)];
+    }
+
     const StrokeInfo* strokeForRow (int row, bool showRare)
     {
         const int note = edit::noteForRow (row, showRare);
@@ -110,6 +118,15 @@ void StrokeGrid::setViewStart (double tick)
     repaint();
 }
 
+void StrokeGrid::setView (double startTick, double lengthTicks)
+{
+    zoom = (double) juce::jmax (1, ctx.working.riff.lengthTicks) / juce::jmax (1.0, lengthTicks);
+    clampView();
+    viewStart = startTick;
+    clampView();
+    repaint();
+}
+
 void StrokeGrid::zoomBy (double factor, double aroundTick)
 {
     const double oldLength = getViewLength();
@@ -143,7 +160,7 @@ void StrokeGrid::resized()
 //==============================================================================
 void StrokeGrid::preview (int note)
 {
-    if (isStrokeNote (note))
+    if (ctx.settings.feedback && isStrokeNote (note))
         ctx.processor.previewStroke (note);
 }
 
@@ -181,8 +198,52 @@ void StrokeGrid::eraseAt (juce::Point<float> p)
     ctx.live();
 }
 
+bool StrokeGrid::clickTool (const juce::MouseEvent& e, int hit)
+{
+    auto& w = ctx.working;
+    const auto tool = ctx.settings.tool;
+    const bool splitClick = tool == Tool::split || (tool == Tool::select && e.mods.isCtrlDown() && e.mods.isAltDown());
+
+    if (! splitClick && tool != Tool::glue && tool != Tool::mute)
+        return false;
+
+    if (hit < 0)
+        return true;   // these tools only act on strokes
+
+    const auto riffBefore = w.riff;
+
+    if (splitClick)
+    {
+        const int at = edit::snapTick ((int) std::llround (tickForX (e.position.x)), ctx.settings.grid());
+        if (edit::split (w, hit, at))
+            ctx.commit ("Split", riffBefore);
+    }
+    else if (tool == Tool::glue)
+    {
+        if (edit::glueWithNext (w, hit))
+            ctx.commit ("Glue", riffBefore);
+    }
+    else
+    {
+        // Mute toggles the clicked stroke, or all selected strokes when it is one of them
+        const bool mute = ! w.riff.strokes[(size_t) hit].muted;
+        const auto targets = w.selected[(size_t) hit] ? w.selectedIndices() : std::vector<int> { hit };
+        edit::setMuted (w, targets, mute);
+        ctx.commit (mute ? "Mute" : "Unmute", riffBefore);
+    }
+
+    return true;
+}
+
 void StrokeGrid::mouseDown (const juce::MouseEvent& e)
 {
+    if (e.mods.isPopupMenu())
+    {
+        if (onContextMenu)
+            onContextMenu();
+        return;
+    }
+
     const auto pos = e.position;
     const auto gb = gridBounds();
     const auto& s = ctx.settings;
@@ -202,8 +263,21 @@ void StrokeGrid::mouseDown (const juce::MouseEvent& e)
 
     ctx.insertTick = juce::jlimit (0, juce::jmax (0, w.riff.lengthTicks - 1), edit::snapTick ((int) tickForX (pos.x), s.grid()));
 
-    if (pos.y < gb.getY())   // ruler: sets where Paste goes
+    if (pos.y < gb.getY())   // ruler: click sets where Paste goes, drag sets the loop area, double-click clears it
     {
+        before = w.riff;
+
+        if (e.getNumberOfClicks() >= 2)
+        {
+            edit::setLoopArea (w, 0, 0);
+            if (! (w.riff == before))
+                ctx.commit ("Clear loop area", before);
+            return;
+        }
+
+        loopDownTick = ctx.insertTick;
+        drag = Drag::loopArea;
+        actionName = "Loop area";
         repaint();
         return;
     }
@@ -217,6 +291,29 @@ void StrokeGrid::mouseDown (const juce::MouseEvent& e)
         drag = Drag::erase;
         actionName = "Erase";
         eraseAt (pos);
+        return;
+    }
+
+    if (clickTool (e, hit))
+        return;
+
+    if (s.tool == Tool::strum)
+    {
+        // A full down strum at the cell under the mouse; the drag direction and keys pick the kind
+        strumFamily = e.mods.isShiftDown() ? 1 : (e.mods.isAltDown() ? 2 : (e.mods.isCtrlDown() ? 3 : 0));
+        const int L = w.riff.lengthTicks;
+        const int grid = s.grid();
+        const auto t = tickForX (pos.x);
+        const int start = juce::jlimit (0, juce::jmax (0, L - 1), grid > 1 ? (int) std::floor (t / grid) * grid : (int) t);
+        const int note = strumNote (strumFamily, false);
+
+        anchor = edit::addStroke (w, { start, juce::jmax (s.minLength(), s.lastLength), note, s.defaultVelocity, 1 });
+        ctx.live();
+        preview (note);
+        lastPreviewNote = note;
+        drag = Drag::strum;
+        actionName = "Strum";
+        moved = true;
         return;
     }
 
@@ -314,6 +411,36 @@ void StrokeGrid::mouseDrag (const juce::MouseEvent& e)
 
     switch (drag)
     {
+        case Drag::loopArea:
+        {
+            const int t = juce::jlimit (0, w.riff.lengthTicks, edit::snapTick ((int) tickForX (pos.x), s.grid()));
+            auto next = w;
+            edit::setLoopArea (next, loopDownTick, t);
+
+            if (! (next.riff == w.riff))
+            {
+                w = next;
+                ctx.live();
+            }
+            break;
+        }
+
+        case Drag::strum:
+        {
+            // Dragging up (bottom to top) is a down strum, like Riffer
+            const bool up = pos.y > downPos.y + 6.0f;
+            const int note = strumNote (strumFamily, up);
+
+            if (note != lastPreviewNote)
+            {
+                edit::setNote (w, note);
+                ctx.live();
+                preview (note);
+                lastPreviewNote = note;
+            }
+            break;
+        }
+
         case Drag::move:
         {
             const int dr = rowForY (pos.y) - downRow;
@@ -387,6 +514,16 @@ void StrokeGrid::mouseUp (const juce::MouseEvent&)
         return;
     }
 
+    if (drag == Drag::loopArea)
+    {
+        if (moved && ! (w.riff == before))
+            ctx.commit (actionName, before);
+
+        drag = Drag::none;
+        repaint();
+        return;
+    }
+
     if (pendingToggle && ! moved && pendingToggleIndex < (int) w.selected.size())
     {
         w.selected[(size_t) pendingToggleIndex] = 0;
@@ -423,8 +560,12 @@ void StrokeGrid::mouseMove (const juce::MouseEvent& e)
 
     switch (ctx.settings.tool)
     {
-        case Tool::draw:  setMouseCursor (juce::MouseCursor::CrosshairCursor); break;
-        case Tool::erase: setMouseCursor (juce::MouseCursor::PointingHandCursor); break;
+        case Tool::draw:
+        case Tool::strum: setMouseCursor (juce::MouseCursor::CrosshairCursor); break;
+        case Tool::erase:
+        case Tool::glue:
+        case Tool::mute:  setMouseCursor (juce::MouseCursor::PointingHandCursor); break;
+        case Tool::split: setMouseCursor (juce::MouseCursor::IBeamCursor); break;
         case Tool::select:
         {
             const int hit = strokeAt (pos);
@@ -508,6 +649,18 @@ void StrokeGrid::paint (juce::Graphics& g)
             }
         }
 
+        // Loop area (own Play)
+        if (riff.hasLoopArea())
+        {
+            const auto band = juce::Rectangle<float>::leftTopRightBottom (xForTick (riff.loopStart), ruler.getY(),
+                                                                         xForTick (riff.loopEnd), ruler.getBottom());
+            g.setColour (palette::accent.withAlpha (0.28f));
+            g.fillRect (band);
+            g.setColour (palette::accent);
+            g.drawVerticalLine ((int) band.getX(), ruler.getY(), ruler.getBottom());
+            g.drawVerticalLine ((int) band.getRight() - 1, ruler.getY(), ruler.getBottom());
+        }
+
         // Paste position
         const float ix = xForTick (ctx.insertTick);
         juce::Path tri;
@@ -547,6 +700,14 @@ void StrokeGrid::paint (juce::Graphics& g)
         g.drawVerticalLine ((int) xForTick (t), gb.getY(), gb.getBottom());
     }
 
+    // Outside the loop area: a little darker
+    if (riff.hasLoopArea())
+    {
+        g.setColour (juce::Colours::black.withAlpha (0.25f));
+        g.fillRect (juce::Rectangle<float>::leftTopRightBottom (gb.getX(), gb.getY(), xForTick (riff.loopStart), gb.getBottom()));
+        g.fillRect (juce::Rectangle<float>::leftTopRightBottom (xForTick (riff.loopEnd), gb.getY(), gb.getRight(), gb.getBottom()));
+    }
+
     // Line between the strum rows and the string/bass rows
     g.setColour (palette::textDim.withAlpha (0.5f));
     g.drawHorizontalLine ((int) (gb.getY() + rh * (float) rowForNote (13, s.showRareRows)), gb.getX(), gb.getRight());
@@ -565,10 +726,18 @@ void StrokeGrid::paint (juce::Graphics& g)
 
         const bool sel = i < ctx.working.selected.size() && ctx.working.selected[i];
         const auto c = colourForStroke (info->group);
-        g.setColour ((sel ? c.brighter (0.25f) : c).withAlpha (0.45f + 0.55f * (float) st.velocity / 127.0f));
+        const float fill = st.muted ? 0.12f : 0.45f + 0.55f * (float) st.velocity / 127.0f;   // muted: hollow
+        g.setColour ((sel ? c.brighter (0.25f) : c).withAlpha (fill));
         g.fillRoundedRectangle (r, 2.5f);
-        g.setColour (sel ? palette::accent : c.brighter (0.3f));
-        g.drawRoundedRectangle (r, 2.5f, sel ? 2.0f : 0.8f);
+        g.setColour (sel ? palette::accent : (st.muted ? c.withAlpha (0.6f) : c.brighter (0.3f)));
+        g.drawRoundedRectangle (r, 2.5f, sel ? 2.0f : (st.muted ? 1.0f : 0.8f));
+
+        if (st.muted && r.getWidth() > 14.0f)   // a slash marks a muted stroke
+        {
+            g.setColour (c.withAlpha (0.7f));
+            g.drawLine (r.getX() + 3.0f, r.getBottom() - 3.0f,
+                        r.getX() + juce::jmin (r.getWidth() - 3.0f, r.getHeight() + 3.0f), r.getY() + 3.0f, 1.0f);
+        }
     }
 
     if (! lasso.isEmpty())

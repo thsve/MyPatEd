@@ -203,11 +203,11 @@ void PropertiesBar::paint (juce::Graphics& g)
 void PropertiesBar::resized()
 {
     auto r = getLocalBounds().reduced (0, 2);
-    strokeBox.setBounds (r.removeFromLeft (250));
+    strokeBox.setBounds (r.removeFromLeft (204));
     r.removeFromLeft (6);
-    startBox.setBounds (r.removeFromLeft (120));
+    startBox.setBounds (r.removeFromLeft (112));
     r.removeFromLeft (6);
-    lengthBox.setBounds (r.removeFromLeft (96));
+    lengthBox.setBounds (r.removeFromLeft (88));
     r.removeFromLeft (6);
-    velocityBox.setBounds (r.removeFromLeft (78));
+    velocityBox.setBounds (r.removeFromLeft (74));
 }
