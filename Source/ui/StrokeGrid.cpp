@@ -160,8 +160,50 @@ void StrokeGrid::resized()
 //==============================================================================
 void StrokeGrid::preview (int note)
 {
-    if (ctx.settings.feedback && isStrokeNote (note))
-        ctx.processor.previewStroke (note);
+    ctx.preview (note, previewTick);
+}
+
+const GuitarVoicing& StrokeGrid::voicingFor (const Chord& c)
+{
+    const int key = c.root * 10000 + c.type * 100 + (c.bass + 1);
+    auto it = voicingCache.find (key);
+    if (it == voicingCache.end())
+        it = voicingCache.emplace (key, guitarVoicing (c)).first;
+    return it->second;
+}
+
+juce::String StrokeGrid::strokeText (const Stroke& st)
+{
+    const auto mode = ctx.settings.noteDisplay;
+
+    if (mode == NoteDisplay::off)
+        return {};
+
+    if (mode == NoteDisplay::velocity)
+        return juce::String (st.velocity);
+
+    if (st.note < 8 || st.note > 13)
+        return {};
+
+    const auto* chord = ctx.working.riff.chordAt (st.tick);
+    if (chord == nullptr)
+        return {};
+
+    const auto p = strokePitch (st.note, voicingFor (chord->chord));
+    if (! p)
+        return {};
+
+    const auto pitch = juce::String (noteName (p->pitch, ctx.settings.middleCOctave));
+    // Fret: the fret number; for the basses also the string ("5:3" = string 5, fret 3)
+    const auto fret = (st.note <= 9 ? juce::String (p->string) + ":" : juce::String()) + juce::String (p->fret);
+
+    switch (mode)
+    {
+        case NoteDisplay::pitch:        return pitch;
+        case NoteDisplay::fret:         return fret;
+        case NoteDisplay::pitchAndFret: return pitch + " (" + fret + ")";
+        default:                        return {};
+    }
 }
 
 void StrokeGrid::startDrawing (const juce::MouseEvent& e)
@@ -254,12 +296,15 @@ void StrokeGrid::mouseDown (const juce::MouseEvent& e)
     pendingToggle = false;
     downPos = pos;
 
-    if (pos.x < gb.getX())   // row label: play that stroke
+    if (pos.x < gb.getX())   // row label: play that stroke (with the chord at the paste position)
     {
+        previewTick = ctx.insertTick;
         if (const auto* info = strokeForRow (rowForY (pos.y), s.showRareRows))
             preview (info->note);
         return;
     }
+
+    previewTick = juce::jlimit (0, juce::jmax (0, w.riff.lengthTicks - 1), (int) tickForX (pos.x));
 
     ctx.insertTick = juce::jlimit (0, juce::jmax (0, w.riff.lengthTicks - 1), edit::snapTick ((int) tickForX (pos.x), s.grid()));
 
@@ -731,6 +776,21 @@ void StrokeGrid::paint (juce::Graphics& g)
         g.fillRoundedRectangle (r, 2.5f);
         g.setColour (sel ? palette::accent : (st.muted ? c.withAlpha (0.6f) : c.brighter (0.3f)));
         g.drawRoundedRectangle (r, 2.5f, sel ? 2.0f : (st.muted ? 1.0f : 0.8f));
+
+        // The note name (or fret, or velocity), when it fits
+        if (r.getHeight() >= 11.0f)
+        {
+            if (const auto text = strokeText (st); text.isNotEmpty())
+            {
+                const juce::Font font (juce::FontOptions (juce::jmin (12.0f, r.getHeight() - 1.0f), juce::Font::bold));
+                if (juce::GlyphArrangement::getStringWidth (font, text) + 6.0f <= r.getWidth())
+                {
+                    g.setFont (font);
+                    g.setColour (st.muted ? c : juce::Colour (0xff1a1206));
+                    g.drawText (text, r.reduced (3.0f, 0.0f), juce::Justification::centredLeft, false);
+                }
+            }
+        }
 
         if (st.muted && r.getWidth() > 14.0f)   // a slash marks a muted stroke
         {

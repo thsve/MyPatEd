@@ -46,6 +46,23 @@ namespace rgpe
             selected.push_back (sel);
         }
 
+        // Chords inside the pattern and not overlapping (a later chord cuts the one before)
+        std::stable_sort (riff.chords.begin(), riff.chords.end(), [] (const ChordEvent& a, const ChordEvent& b) { return a.tick < b.tick; });
+        std::vector<ChordEvent> chords;
+        for (auto c : riff.chords)
+        {
+            c.tick = juce::jmax (0, c.tick);
+            if (c.tick >= L)
+                continue;
+            if (! chords.empty() && chords.back().tick == c.tick)
+                chords.pop_back();   // same start: the later one wins
+            if (! chords.empty() && chords.back().end() > c.tick)
+                chords.back().length = c.tick - chords.back().tick;
+            c.length = juce::jlimit (1, L - c.tick, c.length);
+            chords.push_back (c);
+        }
+        riff.chords = chords;
+
         // Loop area inside the pattern; an empty or whole-pattern one is stored as "none"
         riff.loopStart = juce::jlimit (0, L, riff.loopStart);
         riff.loopEnd = juce::jlimit (0, L, riff.loopEnd);
@@ -461,6 +478,97 @@ namespace rgpe
                 auto& v = e.riff.strokes[(size_t) i].velocity;
                 v = juce::jlimit (1, 127, (int) std::floor ((double) v / step + 0.5) * step);
             }
+        }
+
+        int setChord (EditableRiff& e, int tick, int length, const Chord& chord)
+        {
+            auto& chords = e.riff.chords;
+            chords.erase (std::remove_if (chords.begin(), chords.end(), [tick] (const ChordEvent& c) { return c.tick == tick; }),
+                          chords.end());
+            chords.push_back ({ tick, juce::jmax (1, length), chord });
+            e.normalise();
+
+            for (size_t i = 0; i < chords.size(); ++i)
+                if (chords[i].tick == juce::jmax (0, tick))
+                    return (int) i;
+            return -1;
+        }
+
+        void deleteChord (EditableRiff& e, int index)
+        {
+            if (index >= 0 && index < (int) e.riff.chords.size())
+                e.riff.chords.erase (e.riff.chords.begin() + index);
+        }
+
+        void moveChord (EditableRiff& e, int index, int newTick)
+        {
+            if (index < 0 || index >= (int) e.riff.chords.size())
+                return;
+
+            auto c = e.riff.chords[(size_t) index];
+            deleteChord (e, index);
+            c.tick = juce::jlimit (0, juce::jmax (0, e.riff.lengthTicks - 1), newTick);
+            setChord (e, c.tick, c.length, c.chord);
+        }
+
+        void resizeChord (EditableRiff& e, int index, int newLength)
+        {
+            if (index < 0 || index >= (int) e.riff.chords.size())
+                return;
+
+            e.riff.chords[(size_t) index].length = juce::jmax (1, newLength);
+            // Growing over the next chord shortens that one instead of hiding it
+            auto& chords = e.riff.chords;
+            const int end = chords[(size_t) index].end();
+            for (size_t i = (size_t) index + 1; i < chords.size(); ++i)
+                if (chords[i].tick < end)
+                {
+                    const int oldEnd = chords[i].end();
+                    chords[i].tick = end;
+                    chords[i].length = oldEnd - end;
+                }
+            chords.erase (std::remove_if (chords.begin(), chords.end(), [] (const ChordEvent& c) { return c.length <= 0; }), chords.end());
+            e.normalise();
+        }
+
+        void transposeChords (EditableRiff& e, int semitones)
+        {
+            auto shift = [semitones] (int pc) { return ((pc + semitones) % 12 + 12) % 12; };
+
+            for (auto& c : e.riff.chords)
+            {
+                c.chord.root = shift (c.chord.root);
+                if (c.chord.bass >= 0)
+                    c.chord.bass = shift (c.chord.bass);
+            }
+
+            if (e.riff.hasKey)
+            {
+                const int k = keyIndexFromSignature (e.riff.keySharpsOrFlats, e.riff.keyIsMinor);
+                keySignatureFromIndex ((k >= 12 ? 12 : 0) + shift (k % 12), e.riff.keySharpsOrFlats, e.riff.keyIsMinor);
+            }
+        }
+
+        void setKey (EditableRiff& e, int keyIndex)
+        {
+            keyIndex = juce::jlimit (0, 23, keyIndex);
+
+            if (e.riff.hasKey)
+            {
+                const int oldRoot = keyIndexFromSignature (e.riff.keySharpsOrFlats, e.riff.keyIsMinor) % 12;
+                int interval = ((keyIndex % 12 - oldRoot) % 12 + 12) % 12;
+                if (interval > 6)
+                    interval -= 12;   // the shorter way
+
+                const auto keep = e.riff.keySharpsOrFlats;
+                const auto keepMinor = e.riff.keyIsMinor;
+                transposeChords (e, interval);
+                e.riff.keySharpsOrFlats = keep;
+                e.riff.keyIsMinor = keepMinor;
+            }
+
+            e.riff.hasKey = true;
+            keySignatureFromIndex (keyIndex, e.riff.keySharpsOrFlats, e.riff.keyIsMinor);
         }
 
         void setLoopArea (EditableRiff& e, int start, int end)

@@ -188,7 +188,22 @@ void PropertiesBar::paint (juce::Graphics& g)
         area.removeFromLeft (velocityBox.getRight() + 10);
 
     juce::String text;
-    if (n > 1)
+    if (n == 1)
+    {
+        // What a String or Bass stroke plays with the chord lane's chord
+        const auto& riff = ctx.working.riff;
+        const auto& st = riff.strokes[(size_t) ctx.working.selectedIndices().front()];
+        if (const auto* chord = riff.chordAt (st.tick))
+        {
+            const bool flats = riff.hasKey && keyUsesFlats (riff.keySharpsOrFlats);
+            if (const auto p = strokePitch (st.note, guitarVoicing (chord->chord)))
+                text = juce::String (noteName (p->pitch, ctx.settings.middleCOctave)) + "  string " + juce::String (p->string)
+                     + " fret " + juce::String (p->fret) + "  (" + chordName (chord->chord, flats) + ")";
+            else
+                text = "With " + chordName (chord->chord, flats);
+        }
+    }
+    else if (n > 1)
         text = juce::String (n) + " strokes selected";
     else if (n == 0)
         text = message.isNotEmpty() ? message

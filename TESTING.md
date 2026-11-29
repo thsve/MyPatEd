@@ -187,3 +187,33 @@ Steel String is enough. Saved patterns from earlier tests show under User patter
 | 8 Save As shows in User patterns | OK | OK |
 | 9 Folder and Rescan | OK | OK |
 | 10 Reopen the project | OK | OK |
+
+## Phase 5: chords and note names
+
+1. **Demo:** Load `docs/test-patterns/Chord names demo.mid`. The chord lane shows C | Am and the strokes show C2 G2 C3 E3 G1 E2 C3 E3 | A1 A2 C3 E3 E1 E2 C3 E3.
+2. **Chord lane plays:** without playing a chord yourself, start the host (or Play): RealGuitar plays the pattern with C, then Am. The status line shows the chord.
+3. **Takes over:** while it plays, hold a chord on the track (e.g. G): RealGuitar plays G; release it: back to the lane's chord. With Latch on, the played chord stays until the next one.
+4. **Add and edit:** New, double-click the chord lane: a chord appears and the picker opens. Type `Am7/G` and Enter; pick root, type, bass; Play; Delete. Drag a chord, drag its right edge, Delete key, right-click: Copy to the next bar, Transpose.
+5. **Key and transpose:** set the Key to G: chords move with it. - / + transpose all chords. Ctrl+Z undoes each step.
+6. **Previews with the chord:** transport stopped, no chord held: click strokes and row labels: RealGuitar sounds them with the lane's chord.
+7. **Note names:** right-click the grid → Note names: Pitch, Fret, Pitch and fret, Velocity, Off; Middle C = C4 and back. Select a String or Bass stroke: the properties bar says what it plays.
+8. **Save As and reload:** the chord lane comes back from the file. Load the saved file in RealGuitar's own Pattern Manager: it still plays (the chords are text events it ignores).
+9. **No hanging chord notes:** stop, jump, bypass, change the output channel while a lane chord sounds.
+10. **Check sheet:** fill in `docs/VoicingCheck.md` (Steel String and Classic). Tell me the differences, or send the file.
+
+**Result 2026-11-29:** checks 1–10 OK.
+
+**Found:** in Steel String **Multi mode, Bass'n'Pick**, clicking the String 4 row (with the lane chord C) played C (string 5, fret 3) *and* E (string 4, fret 2). The chord keys themselves sound: with Multi mode's Strum setup on **Bass**, RealGuitar plays the root (Bass I) whenever a chord is pressed; on **Chord** it strums it. Only **Silent** makes the chord keys "just define the chords" (manual p. 26). **Confirmed:** with Multi mode → Layout → Strum: **Silent**, clicking String 4 plays only E. Use Silent whenever the plugin plays into Steel String's Multi mode.
+
+| Check | Cubase | Unify 2 |
+|---|---|---|
+| 1 Demo pattern and names | OK | OK |
+| 2 Chord lane plays | OK | OK |
+| 3 Played chord takes over (and Latch) | OK | OK |
+| 4 Add and edit chords | OK | OK |
+| 5 Key and transpose | OK | OK |
+| 6 Previews with the chord | OK | OK |
+| 7 Note name options | OK | OK |
+| 8 Save As and reload, RealGuitar Pattern Manager | OK | OK |
+| 9 No hanging chord notes | OK | OK |
+| 10 Check sheet (Steel, Classic) | OK | OK |

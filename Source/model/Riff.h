@@ -4,6 +4,8 @@
 
 #include <juce_data_structures/juce_data_structures.h>
 
+#include "model/Chords.h"
+
 // A riff: one RealGuitar pattern being edited. Times are in ticks of ticksPerQuarter, which divides
 // exactly into every resolution found in the factory library (120, 192, 384 and 480).
 namespace rgpe
@@ -21,6 +23,17 @@ namespace rgpe
 
         int end() const noexcept { return tick + length; }
         bool operator== (const Stroke&) const = default;
+    };
+
+    // A chord in the chord lane: sent to RealGuitar while it lasts (unless chords come in from the track)
+    struct ChordEvent
+    {
+        int tick = 0;
+        int length = 4 * ticksPerQuarter;
+        Chord chord;
+
+        int end() const noexcept { return tick + length; }
+        bool operator== (const ChordEvent&) const = default;
     };
 
     // Controllers kept as they are (the factory library only has CC7)
@@ -49,6 +62,10 @@ namespace rgpe
 
         std::vector<Stroke> strokes;             // sorted by tick, then note
         std::vector<ControlEvent> controls;      // sorted by tick
+        std::vector<ChordEvent> chords;          // chord lane, sorted by tick, not overlapping
+
+        // The chord at a tick (nullptr if none)
+        const ChordEvent* chordAt (int tick) const noexcept;
 
         int barLengthTicks() const noexcept;
         int numBars() const noexcept;            // rounded up

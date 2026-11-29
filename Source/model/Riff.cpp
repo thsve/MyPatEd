@@ -9,6 +9,10 @@ namespace rgpe
     {
         const juce::Identifier strokeType  { "STROKE" };
         const juce::Identifier ccType      { "CC" };
+        const juce::Identifier chordType   { "CHORD" };
+        const juce::Identifier rootId      { "root" };
+        const juce::Identifier typeId      { "type" };
+        const juce::Identifier bassId      { "bass" };
 
         const juce::Identifier nameId      { "name" };
         const juce::Identifier sigNumId    { "sigNum" };
@@ -44,8 +48,18 @@ namespace rgpe
         return juce::jmax (1, (lengthTicks + bar - 1) / bar);
     }
 
+    const ChordEvent* Riff::chordAt (int tick) const noexcept
+    {
+        for (const auto& c : chords)
+            if (tick >= c.tick && tick < c.end())
+                return &c;
+        return nullptr;
+    }
+
     void Riff::sortEvents()
     {
+        std::stable_sort (chords.begin(), chords.end(), [] (const ChordEvent& a, const ChordEvent& b) { return a.tick < b.tick; });
+
         std::stable_sort (strokes.begin(), strokes.end(), [] (const Stroke& a, const Stroke& b)
         {
             return std::tie (a.tick, a.note, a.channel) < std::tie (b.tick, b.note, b.channel);
@@ -95,6 +109,17 @@ namespace rgpe
             v.appendChild (c, nullptr);
         }
 
+        for (const auto& c : riff.chords)
+        {
+            juce::ValueTree t (chordType);
+            t.setProperty (tickId, c.tick, nullptr)
+             .setProperty (lenId, c.length, nullptr)
+             .setProperty (rootId, c.chord.root, nullptr)
+             .setProperty (typeId, c.chord.type, nullptr)
+             .setProperty (bassId, c.chord.bass, nullptr);
+            v.appendChild (t, nullptr);
+        }
+
         return v;
     }
 
@@ -129,6 +154,16 @@ namespace rgpe
                 s.channel  = juce::jlimit (1, 16, (int) c.getProperty (chanId, 1));
                 s.muted    = (bool) c.getProperty (mutedId, false);
                 r.strokes.push_back (s);
+            }
+            else if (c.hasType (chordType))
+            {
+                ChordEvent e;
+                e.tick = juce::jmax (0, (int) c.getProperty (tickId, 0));
+                e.length = juce::jmax (1, (int) c.getProperty (lenId, ticksPerQuarter * 4));
+                e.chord.root = juce::jlimit (0, 11, (int) c.getProperty (rootId, 0));
+                e.chord.type = juce::jlimit (0, (int) chordTypes().size() - 1, (int) c.getProperty (typeId, 0));
+                e.chord.bass = juce::jlimit (-1, 11, (int) c.getProperty (bassId, -1));
+                r.chords.push_back (e);
             }
             else if (c.hasType (ccType))
             {

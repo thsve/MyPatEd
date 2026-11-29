@@ -45,6 +45,24 @@ namespace rgpe
             s.events.push_back ({ juce::jmin (st.end(), s.lengthTicks), i, st.note, 0 });
         }
 
+        for (const auto& c : riff.chords)
+        {
+            if (c.tick >= s.lengthTicks)
+                continue;
+
+            ChordSpan span { c.tick, juce::jmin (c.end(), s.lengthTicks) };
+            for (auto n : keyboardNotes (c.chord))
+                if (span.count < maxChordNotes)
+                    span.notes[(size_t) span.count++] = (juce::int8) n;
+
+            s.chords.push_back (span);
+            s.chordChanges.push_back (span.tick);
+            s.chordChanges.push_back (span.end);
+        }
+
+        std::sort (s.chordChanges.begin(), s.chordChanges.end());
+        s.chordChanges.erase (std::unique (s.chordChanges.begin(), s.chordChanges.end()), s.chordChanges.end());
+
         std::stable_sort (s.events.begin(), s.events.end(), [] (const Event& a, const Event& b)
         {
             if (a.tick != b.tick)
@@ -57,6 +75,14 @@ namespace rgpe
         return s;
     }
 
+    int PlaySchedule::chordIndexAt (int tick) const noexcept
+    {
+        for (size_t i = 0; i < chords.size(); ++i)
+            if (tick >= chords[i].tick && tick < chords[i].end)
+                return (int) i;
+        return -1;
+    }
+
     //==========================================================================
     void PatternPlayer::setRiff (const Riff& riff)
     {
@@ -64,12 +90,58 @@ namespace rgpe
         schedules.publish();
     }
 
-    void PatternPlayer::queuePreview (int note, int velocity)
+    void PatternPlayer::queuePreview (int note, int velocity, const std::vector<int>& chordNotes)
     {
         const auto scope = previewFifo.write (1);
 
         if (scope.blockSize1 > 0)
-            previewQueue[(size_t) scope.startIndex1] = { note, juce::jlimit (1, 127, velocity) };
+        {
+            PreviewRequest r;
+            r.note = note;
+            r.velocity = juce::jlimit (1, 127, velocity);
+            for (auto n : chordNotes)
+                if (r.chordCount < PlaySchedule::maxChordNotes && n >= 0 && n <= 127)
+                    r.chord[(size_t) r.chordCount++] = (juce::int8) n;
+            previewQueue[(size_t) scope.startIndex1] = r;
+        }
+    }
+
+    bool PatternPlayer::inputChordActive() const noexcept
+    {
+        return std::any_of (held.begin(), held.end(), [] (auto h) { return h != 0; });
+    }
+
+    void PatternPlayer::releaseLaneChord (juce::MidiBuffer& out, int sample)
+    {
+        for (int n = 0; n < 128; ++n)
+            if (laneOn[(size_t) n])
+            {
+                out.addEvent (juce::MidiMessage::noteOff (soundingChannel, n), sample);
+                laneOn[(size_t) n] = false;
+            }
+    }
+
+    void PatternPlayer::syncLaneChord (const PlaySchedule& sched, int chordIndex, int sample, juce::MidiBuffer& out)
+    {
+        const bool sounding = std::any_of (laneOn.begin(), laneOn.end(), [] (bool b) { return b; });
+        const bool wanted = chordIndex >= 0 && ! inputChordActive();
+
+        if (chordIndex == laneChord && sounding == wanted)
+            return;
+
+        releaseLaneChord (out, sample);
+        laneChord = chordIndex;
+
+        if (wanted && chordIndex < (int) sched.chords.size())
+        {
+            const auto& c = sched.chords[(size_t) chordIndex];
+            for (int i = 0; i < c.count; ++i)
+            {
+                const int n = c.notes[(size_t) i];
+                out.addEvent (juce::MidiMessage::noteOn (soundingChannel, n, (juce::uint8) 100), sample);
+                laneOn[(size_t) n] = true;
+            }
+        }
     }
 
     void PatternPlayer::prepare (double newSampleRate)
@@ -83,6 +155,8 @@ namespace rgpe
         ownWasPlaying = false;
         for (auto& p : previewOffs)
             p.note = -1;
+        laneOn.fill (false);
+        laneChord = -1;
     }
 
     //==========================================================================
@@ -253,8 +327,24 @@ namespace rgpe
                 if (slot == previewOffs.end())
                     continue;
 
+                PendingOff pending;
+                pending.note = req.note;
+                pending.channel = soundingChannel;
+                pending.samplesLeft = (int) (previewSeconds * sampleRate);
+
+                // Hold the chord with it, unless one is coming in or the pattern is playing
+                if (! running.load() && ! inputChordActive())
+                    for (int k = 0; k < req.chordCount; ++k)
+                    {
+                        const int n = req.chord[(size_t) k];
+                        if (laneOn[(size_t) n])
+                            continue;
+                        out.addEvent (juce::MidiMessage::noteOn (soundingChannel, n, (juce::uint8) 100), 0);
+                        pending.chord[(size_t) pending.chordCount++] = (juce::int8) n;
+                    }
+
                 out.addEvent (juce::MidiMessage::noteOn (soundingChannel, req.note, (juce::uint8) req.velocity), 0);
-                *slot = { req.note, soundingChannel, (int) (previewSeconds * sampleRate) };
+                *slot = pending;
             }
         };
 
@@ -268,8 +358,12 @@ namespace rgpe
 
             if (p.samplesLeft < numSamples)
             {
-                out.addEvent (juce::MidiMessage::noteOff (p.channel, p.note), juce::jmax (0, p.samplesLeft));
+                const int s = juce::jmax (0, p.samplesLeft);
+                out.addEvent (juce::MidiMessage::noteOff (p.channel, p.note), s);
+                for (int k = 0; k < p.chordCount; ++k)
+                    out.addEvent (juce::MidiMessage::noteOff (p.channel, p.chord[(size_t) k]), s);
                 p.note = -1;
+                p.chordCount = 0;
             }
             else
             {
@@ -285,11 +379,18 @@ namespace rgpe
         for (auto& p : previewOffs)
         {
             if (p.note >= 0)
+            {
                 out.addEvent (juce::MidiMessage::noteOff (p.channel, p.note), 0);
+                for (int k = 0; k < p.chordCount; ++k)
+                    out.addEvent (juce::MidiMessage::noteOff (p.channel, p.chord[(size_t) k]), 0);
+            }
 
             p.note = -1;
+            p.chordCount = 0;
         }
 
+        releaseLaneChord (out, 0);
+        laneChord = -1;
         releaseLatched (out, 0, false);
         publishHeld();
         soundingChannel = juce::jlimit (1, 16, outChannel);
@@ -307,6 +408,8 @@ namespace rgpe
         if (channel != soundingChannel)
         {
             stopStrokes (scratch, 0);
+            releaseLaneChord (scratch, 0);
+            laneChord = -1;
             soundingChannel = channel;
         }
 
@@ -317,6 +420,10 @@ namespace rgpe
         }
 
         handleInput (midi, settings.latch, scratch);
+
+        // A chord coming in from the track takes over from the chord lane while it's held
+        if (inputChordActive())
+            releaseLaneChord (scratch, 0);
 
         // Where are we? The host when it plays (and sync is on), else the own transport
         bool run = false, fromHost = false;
@@ -351,6 +458,9 @@ namespace rgpe
         {
             if (wasRunning)
                 stopStrokes (scratch, 0);
+
+            releaseLaneChord (scratch, 0);
+            laneChord = -1;
 
             wasRunning = false;
             running.store (false);
@@ -396,7 +506,7 @@ namespace rgpe
         const double b = (pt0 + (numSamples - 0.5) * perSample) * tpq;
         double a = continuous ? nextFromTick : (pt0 - 0.5 * perSample) * tpq;
 
-        if (loopLength > 0.0 && ! sched.events.empty() && b > 0.0 && a < b)
+        if (loopLength > 0.0 && (! sched.events.empty() || ! sched.chords.empty()) && b > 0.0 && a < b)
         {
             a = juce::jmax (0.0, a);
 
@@ -427,8 +537,21 @@ namespace rgpe
                 const double lo = w0 + (pos - cycleStart);
                 const double hi = w0 + (segEnd - cycleStart);
 
+                // Chord lane: the chord at the start of the segment, then each change in order with the
+                // strokes (a change comes before a stroke at the same tick, so RealGuitar has the chord)
+                syncLaneChord (sched, sched.chordIndexAt ((int) std::ceil (lo - 1.0e-9)), sampleFor (pos), scratch);
+                auto change = std::upper_bound (sched.chordChanges.begin(), sched.chordChanges.end(), (int) std::ceil (lo - 1.0e-9));
+
+                auto applyChangesUpTo = [&] (double tick)
+                {
+                    for (; change != sched.chordChanges.end() && (double) *change <= tick && (double) *change < hi; ++change)
+                        syncLaneChord (sched, sched.chordIndexAt (*change), sampleFor (cycleStart + (*change - w0)), scratch);
+                };
+
                 for (auto it = std::lower_bound (first, last, lo, byTick); it != last && (double) it->tick < hi; ++it)
                 {
+                    applyChangesUpTo (it->tick);
+
                     const double loopTick = cycleStart + (it->tick - w0);
                     const int sample = sampleFor (loopTick);
 
@@ -437,6 +560,8 @@ namespace rgpe
                     else
                         strokeOn (*it, (juce::int64) loopTick, sample, scratch);
                 }
+
+                applyChangesUpTo (hi);
 
                 pos = segEnd;
 

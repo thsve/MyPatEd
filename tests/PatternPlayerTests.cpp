@@ -3,6 +3,7 @@
 #include <vector>
 
 #include "engine/PatternPlayer.h"
+#include "model/Chords.h"
 
 using namespace rgpe;
 
@@ -220,6 +221,70 @@ public:
             host.player.setRiff (riff);
             host.run (4, 24000, [] (auto s) { return Rig::playingFrom (s); });
             expectEquals (host.count (true), 5);
+        }
+
+        beginTest ("Chord lane: chords go out before the strokes, change on time, stop with the transport");
+        {
+            Riff riff;
+            riff.lengthTicks = 8 * q;   // 2 bars
+            riff.strokes = { { 0, q / 2, 17, 100, 1 }, { 4 * q, q / 2, 17, 100, 1 } };
+            riff.chords = { { 0, 4 * q, *parseChord ("C") }, { 4 * q, 4 * q, *parseChord ("Am") } };
+
+            Rig rig;
+            rig.player.setRiff (riff);
+            rig.run (8, 24000, [] (auto s) { return Rig::playingFrom (s); });   // 2 bars
+            rig.run (1, 100, [] (auto) { return TransportInfo {}; });            // stop
+
+            // Bar 1: C (60 64 67) on at 0, before the stroke
+            expect (rig.events[0].on && rig.events[0].note == 60 && rig.events[0].time == 0);
+            int strokeIndex = -1;
+            for (size_t i = 0; i < rig.events.size(); ++i)
+                if (rig.events[i].on && rig.events[i].note == 17 && strokeIndex < 0)
+                    strokeIndex = (int) i;
+            expectEquals (strokeIndex, 3);
+
+            // Bar 2 (sample 96000): C off, Am (57 60 64) on, then the stroke
+            std::vector<std::pair<bool, int>> at96k;
+            for (const auto& e : rig.events)
+                if (e.time == 96000)
+                    at96k.push_back ({ e.on, e.note });
+            const std::vector<std::pair<bool, int>> expected { { false, 60 }, { false, 64 }, { false, 67 },
+                                                               { true, 57 }, { true, 60 }, { true, 64 }, { true, 17 } };
+            expect (at96k == expected, "chord change at bar 2");
+            expect (rig.balanced(), "everything released on stop");
+        }
+
+        beginTest ("Chord lane: a chord played into the track takes over while it's held");
+        {
+            Riff riff;
+            riff.lengthTicks = 4 * q;
+            riff.chords = { { 0, 4 * q, *parseChord ("C") } };
+
+            Rig rig;
+            rig.player.setRiff (riff);
+            rig.run (4, 1000, [] (auto s) { return Rig::playingFrom (s); }, [] (juce::int64 t, juce::MidiBuffer& m)
+            {
+                if (t == 1000) m.addEvent (juce::MidiMessage::noteOn (1, 50, (juce::uint8) 90), 0);   // D in
+                if (t == 2000) m.addEvent (juce::MidiMessage::noteOff (1, 50), 0);
+            });
+
+            // C on at 0; released at 1000 when D comes in; back on at 2000... once the key is up
+            int cOns = 0, cOffs = 0;
+            for (const auto& e : rig.events)
+                if (e.note == 60) (e.on ? cOns : cOffs) += 1;
+            expectEquals (cOffs, 1);
+            expectEquals (cOns, 2);
+        }
+
+        beginTest ("Preview holds the chord with the stroke");
+        {
+            Rig rig;
+            rig.player.queuePreview (17, 100, keyboardNotes (*parseChord ("G")));
+            rig.run (20, 1000, [] (auto) { return TransportInfo {}; });
+            expectEquals (rig.count (true), 4);    // G B D + the stroke
+            expectEquals (rig.count (false), 4);
+            expect (rig.events[3].on && rig.events[3].note == 17);   // the chord first
+            expect (rig.balanced());
         }
 
         beginTest ("Velocities kept; every stroke on the output channel");

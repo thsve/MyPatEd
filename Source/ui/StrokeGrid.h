@@ -2,6 +2,8 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
+#include <map>
+
 #include "ui/EditContext.h"
 
 // The stroke grid: row labels on the left, a bar ruler on top, one row per stroke type.
@@ -78,6 +80,10 @@ private:
     juce::Rectangle<float> lasso;
     std::vector<char> lassoBase;
     int strumFamily = 0;            // Strum tool: 0 full, 1 muted, 2 slow, 3 top
+    int previewTick = 0;            // where the clicked stroke is (its chord is held with the preview)
+    std::map<int, rgpe::GuitarVoicing> voicingCache;   // by root/type/bass
+    const rgpe::GuitarVoicing& voicingFor (const rgpe::Chord&);
+    juce::String strokeText (const rgpe::Stroke&);
     int loopDownTick = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (StrokeGrid)

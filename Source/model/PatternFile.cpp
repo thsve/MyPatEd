@@ -10,6 +10,10 @@ namespace rgpe
 {
     namespace
     {
+        // The chord lane is kept in pattern files as text events, which RealGuitar ignores:
+        // "MyPatEd chord <symbol> <length in file ticks>"
+        const juce::String chordTag { "MyPatEd chord " };
+
         bool isPlaceholderName (const juce::String& s)
         {
             return s.trim().isEmpty() || s.trim().equalsIgnoreCase ("untitled");
@@ -32,6 +36,10 @@ namespace rgpe
 
             for (const auto& e : riff.controls)
                 if (! fits (e.tick))
+                    return false;
+
+            for (const auto& c : riff.chords)
+                if (! fits (c.tick) || ! fits (c.end()))
                     return false;
 
             return true;
@@ -147,6 +155,15 @@ namespace rgpe
                         riff.keySharpsOrFlats = juce::jlimit (-7, 7, m.getKeySignatureNumberOfSharpsOrFlats());
                         riff.keyIsMinor = ! m.isKeySignatureMajorKey();
                     }
+                }
+                else if (m.isTextMetaEvent() && m.getMetaEventType() == 1
+                         && m.getTextFromTextMetaEvent().startsWith (chordTag))
+                {
+                    juce::StringArray parts;
+                    parts.addTokens (m.getTextFromTextMetaEvent().substring (chordTag.length()), " ", {});
+                    if (parts.size() == 2)
+                        if (const auto chord = parseChord (parts[0]))
+                            riff.chords.push_back ({ tick, juce::jmax (1, toTicks (parts[1].getDoubleValue())), *chord });
                 }
                 else if (m.isTrackNameEvent())
                 {
@@ -285,6 +302,11 @@ namespace rgpe
 
         if (riff.name.isNotEmpty())
             notes.addEvent (juce::MidiMessage::textMetaEvent (3, riff.name).withTimeStamp (0));
+
+        for (const auto& c : riff.chords)
+            notes.addEvent (juce::MidiMessage::textMetaEvent (1, chordTag + chordName (c.chord, false) + " "
+                                                                 + juce::String ((juce::int64) toFile (c.length)))
+                                .withTimeStamp (toFile (c.tick)));
 
         for (const auto& s : riff.strokes)   // note-off = note-on with velocity 0, like the factory files
             if (! s.muted)

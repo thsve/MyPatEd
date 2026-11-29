@@ -44,7 +44,7 @@ namespace
 
 MyPatEdAudioProcessorEditor::MyPatEdAudioProcessorEditor (MyPatEdAudioProcessor& p)
     : AudioProcessorEditor (&p), processor (p), ctx (p), properties (ctx), grid (ctx),
-      velocityLane (ctx, grid), overview (ctx, grid)
+      chordLane (ctx, grid), velocityLane (ctx, grid), overview (ctx, grid)
 {
     setLookAndFeel (&lookAndFeel);
     setWantsKeyboardFocus (true);
@@ -198,9 +198,10 @@ MyPatEdAudioProcessorEditor::MyPatEdAudioProcessorEditor (MyPatEdAudioProcessor&
     // ---- Editor parts
     addAndMakeVisible (properties);
     addAndMakeVisible (grid);
+    addAndMakeVisible (chordLane);
     addAndMakeVisible (velocityLane);
     addAndMakeVisible (overview);
-    grid.onViewChanged = [this] { velocityLane.repaint(); overview.repaint(); };
+    grid.onViewChanged = [this] { chordLane.repaint(); velocityLane.repaint(); overview.repaint(); };
     grid.onContextMenu = [this] { showContextMenu(); };
 
     ctx.onChanged = [this] { riffOrSelectionChanged(); };
@@ -233,6 +234,7 @@ void MyPatEdAudioProcessorEditor::setTool (Tool tool)
 void MyPatEdAudioProcessorEditor::riffOrSelectionChanged()
 {
     grid.riffChanged();
+    chordLane.update();
     velocityLane.repaint();
     overview.repaint();
     properties.update();
@@ -478,11 +480,43 @@ void MyPatEdAudioProcessorEditor::showContextMenu()
     m.addSeparator();
     m.addItem ((int) C::loopFromSelection, "Loop area from selection\tP", sel);
     m.addItem ((int) C::clearLoop, "Clear loop area", w.riff.hasLoopArea());
+    m.addSeparator();
+
+    // What is written on the strokes
+    using ND = NoteDisplay;
+    const auto nd = ctx.settings.noteDisplay;
+    juce::PopupMenu names;
+    names.addItem (200, "Off", true, nd == ND::off);
+    names.addItem (201, "Pitch (from the chord lane)", true, nd == ND::pitch);
+    names.addItem (202, "Fret (string:fret on the basses)", true, nd == ND::fret);
+    names.addItem (203, "Pitch and fret", true, nd == ND::pitchAndFret);
+    names.addItem (204, "Velocity", true, nd == ND::velocity);
+    names.addSeparator();
+    names.addItem (210, "Middle C = C3 (RealGuitar, Cubase)", true, ctx.settings.middleCOctave == 3);
+    names.addItem (211, "Middle C = C4", true, ctx.settings.middleCOctave == 4);
+    m.addSubMenu ("Note names", names);
 
     m.showMenuAsync (juce::PopupMenu::Options().withMousePosition(), [safe = juce::Component::SafePointer (this)] (int id)
     {
-        if (safe != nullptr && id > 0)
+        if (safe == nullptr || id <= 0)
+            return;
+
+        if (id >= 200 && id <= 204)
+        {
+            safe->ctx.settings.noteDisplay = (NoteDisplay) (id - 200);
+            safe->grid.repaint();
+            safe->properties.repaint();
+        }
+        else if (id == 210 || id == 211)
+        {
+            safe->ctx.settings.middleCOctave = id == 210 ? 3 : 4;
+            safe->grid.repaint();
+            safe->properties.repaint();
+        }
+        else
+        {
             safe->perform ((Command) id);
+        }
     });
 }
 
@@ -566,8 +600,8 @@ bool MyPatEdAudioProcessorEditor::keyPressed (const juce::KeyPress& key)
         {
             const bool rare = s.showRareRows;
             ctx.apply ("Change row", [dir, rare] (EditableRiff& e) { edit::moveRows (e, -dir, rare); });
-            if (const auto sel = ctx.working.selectedIndices(); ! sel.empty() && s.feedback)
-                processor.previewStroke (ctx.working.riff.strokes[(size_t) sel.front()].note);
+            if (const auto sel = ctx.working.selectedIndices(); ! sel.empty())
+                ctx.preview (ctx.working.riff.strokes[(size_t) sel.front()].note, ctx.working.riff.strokes[(size_t) sel.front()].tick);
         }
         return true;
     }
@@ -594,8 +628,7 @@ bool MyPatEdAudioProcessorEditor::keyPressed (const juce::KeyPress& key)
             {
                 w.selectOnly (next);
                 ctx.selectionChanged();
-                if (s.feedback)
-                    processor.previewStroke (w.riff.strokes[(size_t) next].note);
+                ctx.preview (w.riff.strokes[(size_t) next].note, w.riff.strokes[(size_t) next].tick);
             }
         }
         return true;
@@ -820,8 +853,10 @@ void MyPatEdAudioProcessorEditor::resized()
     row2.removeFromRight (10);
     properties.setBounds (row2);
 
-    // Grid, velocity lane, overview
+    // Chord lane, grid, velocity lane, overview
     p.removeFromTop (6);
+    chordLane.setBounds (p.removeFromTop (24));
+    p.removeFromTop (3);
     overview.setBounds (p.removeFromBottom (24));
     p.removeFromBottom (4);
     velocityLane.setBounds (p.removeFromBottom (juce::jlimit (44, 80, p.getHeight() / 6)));

@@ -69,7 +69,7 @@ public:
     void setOwnPlay (bool on) noexcept { ownPlay.store (on); }
 
     // Plays one stroke now (the "feedback" click), at the default velocity
-    void previewStroke (int note);
+    void previewStroke (int note, const std::vector<int>& chordNotes = {});   // with the chord held, if given
 
     // Editor window size, saved with the project (message thread)
     juce::Point<int> getEditorSize() const;

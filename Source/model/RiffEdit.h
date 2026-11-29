@@ -82,6 +82,17 @@ namespace rgpe
         void setBars (EditableRiff&, int bars);                         // drops strokes past the end
         void setTimeSignature (EditableRiff&, int numerator, int denominator);   // keeps the number of bars
 
+        // ---- Chord lane
+        // Adds a chord (a chord starting at the same tick is replaced); returns its index
+        int setChord (EditableRiff&, int tick, int length, const Chord&);
+        void deleteChord (EditableRiff&, int index);
+        void moveChord (EditableRiff&, int index, int newTick);
+        void resizeChord (EditableRiff&, int index, int newLength);
+        // Transposes every chord (and the key, if the pattern has one) by semitones
+        void transposeChords (EditableRiff&, int semitones);
+        // Sets the key (0..11 major, 12..23 minor); the chords move with it when the pattern had a key
+        void setKey (EditableRiff&, int keyIndex);
+
         // Loop area for the own Play (0, 0 = whole pattern)
         void setLoopArea (EditableRiff&, int start, int end);
         // P: from the first selected start to the last selected end, widened to the grid

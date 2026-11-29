@@ -48,6 +48,18 @@ namespace rgpe
         double bpm = 120.0;
         int loopStart = 0, loopEnd = 0;   // the riff's loop area (own transport only); 0, 0 = none
 
+        // The chord lane: the keyboard notes of each chord, and every tick where the chord changes
+        static constexpr int maxChordNotes = 8;
+        struct ChordSpan
+        {
+            int tick, end;
+            std::array<juce::int8, maxChordNotes> notes {};
+            int count = 0;
+        };
+        std::vector<ChordSpan> chords;
+        std::vector<int> chordChanges;    // sorted, unique
+        int chordIndexAt (int tick) const noexcept;
+
         static constexpr int maxStrokes = 4096;
         static PlaySchedule fromRiff (const Riff&, int version);
     };
@@ -62,7 +74,9 @@ namespace rgpe
     public:
         // Message thread
         void setRiff (const Riff& riff);
-        void queuePreview (int note, int velocity);   // one stroke now, ~1/4 s long (the "feedback" click)
+        // One stroke now, ~1/4 s long (the "feedback" click). With chord notes, the chord is held with
+        // it (when nothing is playing and no chord comes in from the track), so RealGuitar can sound it.
+        void queuePreview (int note, int velocity, const std::vector<int>& chordNotes = {});
 
         // Audio thread. midi holds the incoming events and is replaced by the output.
         void prepare (double sampleRate);
@@ -88,6 +102,9 @@ namespace rgpe
         void strokeOn (const PlaySchedule::Event&, juce::int64 absTick, int sample, juce::MidiBuffer& out);
         void strokeOff (const PlaySchedule::Event&, int sample, juce::MidiBuffer& out);
         void handlePreviews (int numSamples, juce::MidiBuffer& out);
+        bool inputChordActive() const noexcept;
+        void releaseLaneChord (juce::MidiBuffer& out, int sample);
+        void syncLaneChord (const PlaySchedule&, int chordIndex, int sample, juce::MidiBuffer& out);
         void publishHeld();
 
         juce::MidiBuffer scratch;                // output being built (capacity kept between blocks)
@@ -117,11 +134,25 @@ namespace rgpe
         std::array<juce::uint16, 128> held {};
         bool latchWasOn = false;
 
+        // The chord lane's chord being held for RealGuitar (on the output channel)
+        int laneChord = -1;                      // index into the schedule's chords, -1 = none
+        std::array<bool, 128> laneOn {};
+
         // Previews: requests from the message thread, and their pending note-offs
-        struct PreviewRequest { int note; int velocity; };
+        struct PreviewRequest
+        {
+            int note = -1, velocity = 100;
+            std::array<juce::int8, PlaySchedule::maxChordNotes> chord {};
+            int chordCount = 0;
+        };
         juce::AbstractFifo previewFifo { 32 };
         std::array<PreviewRequest, 32> previewQueue {};
-        struct PendingOff { int note = -1; int channel = 1; int samplesLeft = 0; };
+        struct PendingOff
+        {
+            int note = -1, channel = 1, samplesLeft = 0;
+            std::array<juce::int8, PlaySchedule::maxChordNotes> chord {};
+            int chordCount = 0;
+        };
         std::array<PendingOff, 16> previewOffs {};
 
         std::atomic<bool> running { false }, finished { false };

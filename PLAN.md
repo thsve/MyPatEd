@@ -162,7 +162,7 @@ tests/                     juce::UnitTest console app (MyPatEdTests), registered
 | **2. Playback** ✅ | Host sync, own transport, loop, chord pass-through and latch, sample-accurate output, note-offs on stop/loop/bypass, preview | A loaded factory pattern plays into RealGuitar in sync |
 | **3. Editor** ✅ | Stroke grid, tools, velocity lane, properties bar, snap/quantize, zoom/overview, undo history, shortcut keys | Patterns can be drawn and edited with mouse and keys |
 | **4. Library** ✅ | Browser for Factory / User, filters, ReadMe info, audition, previous/next, favorites, save to the user folder | Any factory pattern is found, auditioned and loaded in a few clicks |
-| **5. Chords and note names** | Chord lane, chord picker, Key/transpose, chord output, voicing model, note display, check sheet | Names match RealGuitar on the check sheet for Steel and Classic |
+| **5. Chords and note names** (built; host test and check sheet pending) | Chord lane, chord picker, Key/transpose, chord output, voicing model, note display, check sheet | Names match RealGuitar on the check sheet for Steel and Classic |
 | **6. Riffer extras** | Dice, humanize, swing, time stretch, drag MIDI to host, export, presets | — |
 | **7. (Optional) Melody/tab lane** | Solo-mode notes with a key-switch map you set up yourself | — |
 | **8. Release** | HTML manual, `TESTING.md` host checklist | Host checks pass |
@@ -235,9 +235,23 @@ Split in two steps, so the grid can be tried in a host first.
 - **Window:** minimum 1040 × 600 (the library panel is 200–300 px wide).
 - **Snapshot tool** runs the message loop for 300 ms before rendering, so the tree's layout is complete.
 
+### Phase 5: chords and note names (2026-11-29)
+
+- **Code:** `model/Chords.*` (chord types, symbols, keyboard notes, guitar voicings, keys; no GUI, tested), chord events in `Riff` (`ChordEvent`), `ui/ChordLane.*` (lane, picker, key, transpose), chord output in `engine/PatternPlayer.*`.
+- **Chord types:** the 30 RealGuitar detects (manual, Chord Map p. 54): major, 6, add9, sus4, sus2, 6/9, maj7, maj9, maj7(b5), maj7(#5), m, m6, m(add9), m7, m(maj7), m7(b5), m9, m7(11), 7, 7sus4, 7(b5), 7(#5), 9, 9sus4, 7(b9), 7(#9), 9(b5), 7(add13), dim7, aug. Symbols are typed or picked; common spellings work (Cmin7, C-7, CM7, Cdim, C+, Csus, C69, F#m7b5, D/F#).
+- **Chord lane** (above the grid): double-click to add (until the next chord or the bar end, starting from the chord before), double-click a chord (or right-click) for the picker (symbol, root, type, slash bass, Play, Delete), drag to move, drag the right edge to resize, Delete key, right-click: copy to the next bar, transpose one chord. **Key** box and **- / +** transpose all chords; changing the key moves the chords with it.
+- **Sent to RealGuitar** while the pattern plays: the root-position chord with its root in E2..D#3 (slash bass below, in E1..D#2; RealGuitar needs its Chord/Bass option for slash chords). A chord change comes before a stroke at the same tick. A chord played into the track (or latched) takes over while held, and the lane chord comes back when it's released. Released on stop, at a jump, on bypass, and on a channel change.
+- **Previews** (clicking strokes and row labels, arrow keys) hold the chord the lane has there, so you can audition without playing a chord. The picker's Play plays the chord with a full downstrum.
+- **Saved** with the project, and in pattern files as text events (`MyPatEd chord Am7/G 1920`), which RealGuitar ignores.
+- **Note names** on String 1–4 and Bass I/II strokes, from a guitar voicing in chord position I (highest note E3..G#3): Bass I on the lowest string that has the bass at fret 0–4, the upper strings searched for the best voicing (all essential notes, every string sounding, top note in E3..G#3, low frets). Open position when the bass is open, or the chord uses two open strings (one for chords of 4+ notes); else a barre at the bass fret. Bass II: the fifth (or the root of a slash chord) on a neighbouring bass string. Matches the standard shapes for C, G, D, A, E, F, Am, Em, Dm, Bm, Cm, G7, C7, D7, A7, E7 (tested).
+- **Display** (right-click → Note names): Off, Pitch, Fret (string:fret on the basses), Pitch and fret, Velocity; middle C = C3 (RealGuitar, Cubase) or C4. The properties bar shows what a selected String/Bass stroke plays.
+- **Check sheet:** `docs/VoicingCheck.md` (16 chords, Steel and Classic); `MyPatEdTests --print-voicings` prints the plugin's side. Not done yet: chord position II–IV / Kbd, Drop Bass and Wide Fingerings as settings (only if the check sheet shows they're needed).
+- **Demo:** `docs/test-patterns/Chord names demo.mid` (C | Am picking, with its chord lane); `MyPatEdTests --write-chord-demo` writes it.
+
 ---
 
 ## 8. Open questions
+
 
 - Whether the metronome is worth having in a silent plugin.
 - Bitwig hasn't been tested yet (not available on 2026-11-26).
@@ -246,6 +260,7 @@ Split in two steps, so the grid can be tried in a host first.
 - **Phase 0 host test (2026-11-26):** routing, test strum, no hanging notes, MIDI pass-through and state saving all OK in Cubase and Unify 2 (see `TESTING.md`).
 - **Steel String** plays Stroke Map notes from MIDI in both Solo and Multi mode, with no extra setting.
 - **Classic** needs Pattern mode with **Track** pressed. The manual and the phase 8 user manual should say so.
+- **Steel String, Multi mode (2026-11-29):** the chord keys themselves sound unless Layout → **Strum** is **Silent** (Bass plays the root on every chord press, Chord strums it). This affects the chord lane, previews and chords on the track. With Silent only the strokes sound (confirmed). It goes in the user manual's RealGuitar setup section, and the chord lane's tooltip says it.
 - **Phase 2 host test (2026-11-28):** all 12 playback checks passed in Cubase and Unify 2, Steel String and Classic (see `TESTING.md`).
 - **Channels 2–4 in patterns (2026-11-26):** Steel String and Classic both play strokes on channels 1–4 (`docs/test-patterns/Channel test 1-4.mid`).
   **Decision for phase 2:** playback sends every stroke on the plugin's output channel, so RealGuitar can listen on one channel. The file's channels stay in the riff and are written back on save and export. Strokes that end up identical on one channel (same note, same time) are sent once, so no note-on/note-off pair gets mixed up.

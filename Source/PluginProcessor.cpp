@@ -210,9 +210,9 @@ void MyPatEdAudioProcessor::restoreRiffFromState()
     setRiff (child.isValid() ? rgpe::riffFromValueTree (child) : rgpe::Riff {});
 }
 
-void MyPatEdAudioProcessor::previewStroke (int note)
+void MyPatEdAudioProcessor::previewStroke (int note, const std::vector<int>& chordNotes)
 {
-    player.queuePreview (note, previewVelocity);
+    player.queuePreview (note, previewVelocity, chordNotes);
 }
 
 juce::Point<int> MyPatEdAudioProcessor::getEditorSize() const

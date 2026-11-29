@@ -3,6 +3,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include "PluginProcessor.h"
+#include "ui/ChordLane.h"
 #include "ui/EditContext.h"
 #include "ui/Lanes.h"
 #include "ui/LibraryPanel.h"
@@ -78,6 +79,7 @@ private:
     LibraryPanel libraryPanel;
     PropertiesBar properties;
     StrokeGrid grid;
+    ChordLane chordLane;
     VelocityLane velocityLane;
     Overview overview;
 

@@ -9,6 +9,9 @@
 // riff with its selection, the edit settings, and the way changes reach the processor.
 namespace rgpe
 {
+    // What is written on the strokes (String 1-4 and Bass I/II get pitch or fret from the chord lane)
+    enum class NoteDisplay { off, pitch, fret, pitchAndFret, velocity };
+
     // Riffer's tools, numbered like its keys: 1 Select, 2 Strum, 3 Split, 4 Glue, 5 Erase, 6 Draw, 7 Mute
     enum class Tool { select, strum, split, glue, erase, draw, mute };
 
@@ -22,6 +25,8 @@ namespace rgpe
         int lastLength = ticksPerQuarter / 4;  // length of new strokes (the last one drawn or resized)
         bool feedback = true;                  // play strokes when they're clicked, drawn or moved
         bool followPlayhead = false;           // auto scroll (F)
+        NoteDisplay noteDisplay = NoteDisplay::pitch;
+        int middleCOctave = 3;                 // 3: RealGuitar and Cubase (60 = C3); 4: 60 = C4
 
         int grid() const noexcept { return snapOn ? gridTicks : 1; }
         int minLength() const noexcept { return snapOn ? gridTicks : ticksPerQuarter / 32; }
@@ -65,6 +70,16 @@ namespace rgpe
         }
 
         void selectionChanged() { changed(); }
+
+        // Plays a stroke (if Feedback is on) with the chord the chord lane has at that tick
+        void preview (int note, int tick)
+        {
+            if (! settings.feedback || note < 1 || note > 22)
+                return;
+
+            const auto* chord = working.riff.chordAt (tick);
+            processor.previewStroke (note, chord != nullptr ? keyboardNotes (chord->chord) : std::vector<int> {});
+        }
 
         // Picks up changes made elsewhere (load, undo/redo, project load). True if there was one.
         bool syncFromProcessor()
