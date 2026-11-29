@@ -10,6 +10,7 @@
 #include "ui/PatLookAndFeel.h"
 #include "ui/PropertiesBar.h"
 #include "ui/StrokeGrid.h"
+#include "ui/ToolsPanel.h"
 
 // Main window: header (previous/next, pattern name, History, New, Load, Save As), transport
 // toolbar, the library panel, and the pattern editor: tool row, properties bar, stroke grid, velocity lane and
@@ -50,6 +51,8 @@ private:
     void updatePatternControls();
     void showContextMenu();
     void showHistoryMenu();
+    void showToolsPanel();
+    void exportPattern (bool withChords);
 
     MyPatEdAudioProcessor& processor;
     PatLookAndFeel lookAndFeel;
@@ -57,6 +60,8 @@ private:
 
     // Header
     juce::TextButton prevButton { "<" }, nextButton { ">" };
+    juce::TextButton toolsButton { juce::String::fromUTF8 ("Tools \xe2\x96\xbe") };
+    DragMidiHandle dragHandle { ctx };
     juce::TextButton historyButton { juce::String::fromUTF8 ("History \xe2\x96\xbe") };
     juce::TextButton newButton { "New" };
     juce::TextButton loadButton { juce::String::fromUTF8 ("Load\xe2\x80\xa6") };

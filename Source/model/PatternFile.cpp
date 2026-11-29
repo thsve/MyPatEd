@@ -273,7 +273,7 @@ namespace rgpe
         return ticksPerQuarter;
     }
 
-    bool writePattern (const Riff& riff, juce::OutputStream& out, int ppq)
+    bool writePattern (const Riff& riff, juce::OutputStream& out, int ppq, bool includeChordNotes)
     {
         if (ppq <= 0)
             ppq = choosePpq (riff);
@@ -308,12 +308,22 @@ namespace rgpe
                                                                  + juce::String ((juce::int64) toFile (c.length)))
                                 .withTimeStamp (toFile (c.tick)));
 
+        if (includeChordNotes)
+            for (const auto& c : riff.chords)
+                for (auto n : keyboardNotes (c.chord))
+                    notes.addEvent (juce::MidiMessage::noteOn (1, n, (juce::uint8) 0).withTimeStamp (toFile (c.end())));
+
         for (const auto& s : riff.strokes)   // note-off = note-on with velocity 0, like the factory files
             if (! s.muted)
                 notes.addEvent (juce::MidiMessage::noteOn (s.channel, s.note, (juce::uint8) 0).withTimeStamp (toFile (s.end())));
 
         for (const auto& e : riff.controls)
             notes.addEvent (juce::MidiMessage::controllerEvent (e.channel, e.controller, e.value).withTimeStamp (toFile (e.tick)));
+
+        if (includeChordNotes)   // before the strokes at the same time, so RealGuitar has the chord first
+            for (const auto& c : riff.chords)
+                for (auto n : keyboardNotes (c.chord))
+                    notes.addEvent (juce::MidiMessage::noteOn (1, n, (juce::uint8) 100).withTimeStamp (toFile (c.tick)));
 
         for (const auto& s : riff.strokes)
             if (! s.muted)
@@ -328,14 +338,14 @@ namespace rgpe
         return mf.writeTo (out, 1);
     }
 
-    bool writePattern (const Riff& riff, const juce::File& file, int ppq)
+    bool writePattern (const Riff& riff, const juce::File& file, int ppq, bool includeChordNotes)
     {
         juce::TemporaryFile temp (file);
 
         {
             juce::FileOutputStream out (temp.getFile());
 
-            if (! out.openedOk() || ! writePattern (riff, out, ppq))
+            if (! out.openedOk() || ! writePattern (riff, out, ppq, includeChordNotes))
                 return false;
 
             out.flush();

@@ -217,3 +217,29 @@ Steel String is enough. Saved patterns from earlier tests show under User patter
 | 8 Save As and reload, RealGuitar Pattern Manager | OK | OK |
 | 9 No hanging chord notes | OK | OK |
 | 10 Check sheet (Steel, Classic) | OK | OK |
+
+## Phase 6: Riffer extras
+
+Steel String is enough (Multi mode with Strum: Silent, or Solo).
+
+1. **Dice:** New pattern, add a chord (e.g. Am). Tools ▾ → Dice: Strum, Density 8 → **Dice bar 1**: new strokes in bar 1. Press again: another idea. Try Pick, Bass & chord, Funk and other densities. Click in bar 2 and Dice: only bar 2 changes. Ctrl+Z steps back.
+2. **Dice while playing:** with Play on, Dice writes the bar under the playhead.
+3. **Humanize:** select some strokes → Humanize: they move a little and change velocity (velocity lane). With nothing selected: all strokes.
+4. **Swing:** a straight 8th strum → Swing 100, 1/8 → Quantize swing: the off-beats move to a triplet feel; Swing 0 → straight again.
+5. **Time stretch:** ×2: twice as long (2 bars become 4); ×½: back. Chords and the loop area follow.
+6. **Export MIDI…:** saves a .mid where you choose. Without chords: it loads in RealGuitar's Pattern Manager. With chords: on a MIDI track to RealGuitar (no chord held), it plays with the chords on its own.
+7. **Drag MIDI:** drag the handle onto an empty MIDI track in Cubase (and Unify, if it takes MIDI drops): a clip with the pattern appears. With chords included, the clip plays RealGuitar on its own.
+8. **Undo:** each tool action is one step in History.
+
+**Result 2026-11-29:** all checks passed in Cubase and Unify 2.
+
+| Check | Cubase | Unify 2 |
+|---|---|---|
+| 1 Dice (styles, density, bar) | OK | OK |
+| 2 Dice while playing | OK | OK |
+| 3 Humanize | OK | OK |
+| 4 Swing | OK | OK |
+| 5 Time stretch | OK | OK |
+| 6 Export MIDI (with and without chords) | OK | OK |
+| 7 Drag MIDI to a track | OK | OK |
+| 8 Undo | OK | OK |

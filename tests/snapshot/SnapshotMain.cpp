@@ -7,6 +7,8 @@
 #include <iostream>
 
 #include "PluginProcessor.h"
+#include "ui/PatLookAndFeel.h"
+#include "ui/ToolsPanel.h"
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter();
 
@@ -67,6 +69,25 @@ int main (int argc, char* argv[])
     juce::PNGImageFormat png;
     const bool ok = os.openedOk() && png.writeImageToStream (img, os);
     std::cout << (ok ? "wrote " : "failed ") << out.getFullPathName() << std::endl;
+
+    // The Tools panel too (it opens in a call-out in the plugin): <out>-tools.png
+    {
+        PatLookAndFeel laf;
+        juce::LookAndFeel::setDefaultLookAndFeel (&laf);
+        rgpe::EditContext ctx (*p);
+        ToolsPanel panel (ctx, [] { return 0; }, [] (bool) {});
+        struct Backdrop : juce::Component { void paint (juce::Graphics& g) override { g.fillAll (palette::panel); } } back;
+        back.setSize (panel.getWidth(), panel.getHeight());
+        back.addAndMakeVisible (panel);
+        const auto toolsImg = back.createComponentSnapshot (back.getLocalBounds(), true, 1.0f);
+        const auto toolsFile = out.getSiblingFile (out.getFileNameWithoutExtension() + "-tools.png");
+        toolsFile.deleteFile();
+        juce::FileOutputStream ts (toolsFile);
+        png.writeImageToStream (toolsImg, ts);
+        back.removeAllChildren();
+        juce::LookAndFeel::setDefaultLookAndFeel (nullptr);
+    }
+
     ed.reset();
     return ok ? 0 : 1;
 }

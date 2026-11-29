@@ -26,9 +26,11 @@ namespace rgpe
     PatternReadResult readPattern (const juce::File& file);   // the riff gets the file name if the file has none
 
     // Writes the riff. ppq = 0 picks the riff's source resolution if every event fits it exactly,
-    // else the first of 480, 960, 1920 that does.
-    bool writePattern (const Riff& riff, juce::OutputStream& out, int ppq = 0);
-    bool writePattern (const Riff& riff, const juce::File& file, int ppq = 0);
+    // else the first of 480, 960, 1920 that does. With includeChordNotes, the chord lane is also
+    // written as notes in RealGuitar's chord zone (channel 1), so the file alone drives RealGuitar
+    // from a DAW track ("Export with chords"); such a file isn't a plain pattern any more.
+    bool writePattern (const Riff& riff, juce::OutputStream& out, int ppq = 0, bool includeChordNotes = false);
+    bool writePattern (const Riff& riff, const juce::File& file, int ppq = 0, bool includeChordNotes = false);
 
     // The resolution writePattern would use for ppq = 0
     int choosePpq (const Riff& riff);

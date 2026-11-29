@@ -35,6 +35,7 @@ set(MYPATED_CORE_SOURCES
     Source/model/TimeFormat.cpp
     Source/model/Library.cpp
     Source/model/Chords.cpp
+    Source/model/MidiTools.cpp
     Source/engine/PatternPlayer.cpp)
 
 target_sources(MyPatEd
@@ -47,6 +48,7 @@ target_sources(MyPatEd
         Source/ui/Lanes.cpp
         Source/ui/LibraryPanel.cpp
         Source/ui/ChordLane.cpp
+        Source/ui/ToolsPanel.cpp
         ${MYPATED_CORE_SOURCES})
 
 target_include_directories(MyPatEd PRIVATE Source)
@@ -83,6 +85,7 @@ if(MYPATED_BUILD_TESTS)
             tests/RiffEditTests.cpp
             tests/LibraryTests.cpp
             tests/ChordTests.cpp
+            tests/MidiToolsTests.cpp
             ${MYPATED_CORE_SOURCES})
 
     target_include_directories(MyPatEdTests PRIVATE Source)

@@ -3,6 +3,7 @@
 #include <functional>
 
 #include "PluginProcessor.h"
+#include "model/MidiTools.h"
 #include "model/RiffEdit.h"
 
 // Shared by the editor's parts (stroke grid, properties bar, toolbar): the working copy of the
@@ -27,6 +28,14 @@ namespace rgpe
         bool followPlayhead = false;           // auto scroll (F)
         NoteDisplay noteDisplay = NoteDisplay::pitch;
         int middleCOctave = 3;                 // 3: RealGuitar and Cubase (60 = C3); 4: 60 = C4
+
+        // Tools panel (phase 6): kept while the window is open
+        tools::DiceSettings dice;
+        int humanizeTiming = 10;               // % of a 1/16
+        int humanizeVelocity = 8;              // +-
+        int swingAmount = 50;                  // 0 straight .. 100 triplet feel
+        int swingGrid = ticksPerQuarter / 2;   // 1/8
+        bool dragWithChords = true;            // Drag MIDI / export: include the chord lane as notes
 
         int grid() const noexcept { return snapOn ? gridTicks : 1; }
         int minLength() const noexcept { return snapOn ? gridTicks : ticksPerQuarter / 32; }

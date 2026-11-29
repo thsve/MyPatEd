@@ -162,8 +162,8 @@ tests/                     juce::UnitTest console app (MyPatEdTests), registered
 | **2. Playback** ✅ | Host sync, own transport, loop, chord pass-through and latch, sample-accurate output, note-offs on stop/loop/bypass, preview | A loaded factory pattern plays into RealGuitar in sync |
 | **3. Editor** ✅ | Stroke grid, tools, velocity lane, properties bar, snap/quantize, zoom/overview, undo history, shortcut keys | Patterns can be drawn and edited with mouse and keys |
 | **4. Library** ✅ | Browser for Factory / User, filters, ReadMe info, audition, previous/next, favorites, save to the user folder | Any factory pattern is found, auditioned and loaded in a few clicks |
-| **5. Chords and note names** (built; host test and check sheet pending) | Chord lane, chord picker, Key/transpose, chord output, voicing model, note display, check sheet | Names match RealGuitar on the check sheet for Steel and Classic |
-| **6. Riffer extras** | Dice, humanize, swing, time stretch, drag MIDI to host, export, presets | — |
+| **5. Chords and note names** ✅ | Chord lane, chord picker, Key/transpose, chord output, voicing model, note display, check sheet | Names match RealGuitar on the check sheet for Steel and Classic |
+| **6. Riffer extras** ✅ | Dice, humanize, swing, time stretch, drag MIDI to host, export. Presets: covered by the library (a pattern file is the preset) | — |
 | **7. (Optional) Melody/tab lane** | Solo-mode notes with a key-switch map you set up yourself. Option: RealGuitar Classic's **MIDI Guitar mode** (Solo mode, Guitar button; manual p. 102) takes MIDI channels 1–6 as strings 1–6 with their own pitch bend, so the plugin could choose the exact string for each note (like Riffer's tablature) and bend or slide one string | — |
 | **8. Release** | HTML manual, `TESTING.md` host checklist | Host checks pass |
 
@@ -247,6 +247,19 @@ Split in two steps, so the grid can be tried in a host first.
 - **Display** (right-click → Note names): Off, Pitch, Fret (string:fret on the basses), Pitch and fret, Velocity; middle C = C3 (RealGuitar, Cubase) or C4. The properties bar shows what a selected String/Bass stroke plays.
 - **Check sheet:** `docs/VoicingCheck.md` (16 chords, Steel and Classic); `MyPatEdTests --print-voicings` prints the plugin's side. Not done yet: chord position II–IV / Kbd, Drop Bass and Wide Fingerings as settings (only if the check sheet shows they're needed).
 - **Demo:** `docs/test-patterns/Chord names demo.mid` (C | Am picking, with its chord lane); `MyPatEdTests --write-chord-demo` writes it.
+
+### Phase 6: Riffer extras (2026-11-29) ✅ host-tested in Cubase and Unify 2
+
+- **Code:** `model/MidiTools.*` (humanize, quantize swing, time stretch, Dice; no GUI, tested), `ui/ToolsPanel.*` (Tools panel, Drag MIDI handle), `writePattern (..., includeChordNotes)`.
+- **Tools ▾** (header) opens a panel; every action is one undo step.
+  - **Dice:** new strokes for one bar (at the playhead while playing, else where you last clicked), replacing that bar. Styles: Strum (full down/up by the grid, now and then muted), Pick (Bass I on 1, alternating basses on 1 and 3, random strings between), Bass & chord (basses on 1 and 3, strums between), Funk (16ths, mostly muted, full accents). Density = strokes per 4/4 bar (same density per beat in other meters); 8ths, or 16ths for dense bars and Funk. The downbeat is always played, beats are three times as likely as off-beats. Velocity: New vel ± the range, +8 on beats. Press again for another idea.
+  - **Humanize:** timing ± % of a 1/16, velocity ±; the selected strokes, or all.
+  - **Quantize swing:** 1/8 or 1/16 grid, 0 = straight … 100 = triplet feel (every second line a third of a step later); selected or all; lengths kept.
+  - **Time stretch ×2 / ×½:** strokes, chords, loop area; the length is rounded up to whole bars.
+  - **Export MIDI…:** a .mid copy anywhere (the pattern keeps its name). **Include the chord lane as notes:** the chords are written as keyboard notes too (before the strokes at the same tick), so the file drives RealGuitar on its own from a DAW track (also for Drag MIDI).
+- **⇲ Drag MIDI** (header): drag the pattern onto a DAW track. The file goes to `%TEMP%\MyPatEd\<name>.mid`. With chords included, put the clip on a RealGuitar track, not on this plugin's track (the plugin would send the chords a second time).
+- **Presets:** not a separate format. A pattern file is the preset (strokes, chord lane, key, tempo), and the library browses them.
+- **Header** fits the pattern name between the title and the buttons (checked at 1040 and 1180 px). The snapshot tool also writes `<out>-tools.png` with the Tools panel.
 
 ---
 

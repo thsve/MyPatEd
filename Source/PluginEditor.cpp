@@ -30,7 +30,7 @@ namespace
 
     // The seven tools, in Riffer's key order
     struct ToolInfo { Tool tool; const char* name; const char* tip; };
-    const ToolInfo tools[] = {
+    const ToolInfo toolInfos[] = {
         { Tool::select, "Select", "Select (1): click, Ctrl-click, drag a box; drag to move, Alt-drag copies, Shift-drag changes the row only, "
                                   "drag the right edge to resize. Double-click draws, Ctrl+Alt-click splits" },
         { Tool::strum,  "Strum",  "Strum (2): click and drag up for a down strum, down for an up strum. Shift: muted, Alt: slow, Ctrl: top strum" },
@@ -61,6 +61,11 @@ MyPatEdAudioProcessorEditor::MyPatEdAudioProcessorEditor (MyPatEdAudioProcessor&
     saveButton.onClick = [this] { chooseAndSavePattern(); };
     for (auto* b : { &historyButton, &newButton, &loadButton, &saveButton })
         addAndMakeVisible (*b);
+
+    toolsButton.setTooltip ("Dice, Humanize, Quantize swing, Time stretch, Export MIDI");
+    toolsButton.onClick = [this] { showToolsPanel(); };
+    addAndMakeVisible (toolsButton);
+    addAndMakeVisible (dragHandle);
 
     prevButton.setTooltip ("Previous pattern in the library list (follows the filters)");
     nextButton.setTooltip ("Next pattern in the library list (follows the filters)");
@@ -112,9 +117,9 @@ MyPatEdAudioProcessorEditor::MyPatEdAudioProcessorEditor (MyPatEdAudioProcessor&
     for (size_t i = 0; i < toolButtons.size(); ++i)
     {
         auto& b = toolButtons[i];
-        b.setButtonText (tools[i].name);
-        b.setTooltip (tools[i].tip);
-        b.onClick = [this, i] { setTool (tools[i].tool); };
+        b.setButtonText (toolInfos[i].name);
+        b.setTooltip (toolInfos[i].tip);
+        b.onClick = [this, i] { setTool (toolInfos[i].tool); };
         addAndMakeVisible (b);
     }
     setTool (Tool::select);
@@ -228,7 +233,7 @@ void MyPatEdAudioProcessorEditor::setTool (Tool tool)
     ctx.settings.tool = tool;
 
     for (size_t i = 0; i < toolButtons.size(); ++i)
-        toolButtons[i].setToggleState (tools[i].tool == tool, juce::dontSendNotification);
+        toolButtons[i].setToggleState (toolInfos[i].tool == tool, juce::dontSendNotification);
 }
 
 void MyPatEdAudioProcessorEditor::riffOrSelectionChanged()
@@ -520,6 +525,54 @@ void MyPatEdAudioProcessorEditor::showContextMenu()
     });
 }
 
+void MyPatEdAudioProcessorEditor::showToolsPanel()
+{
+    auto currentBar = [this]
+    {
+        const auto& player = processor.getPlayer();
+        const double tick = player.isRunning() ? player.getPatternTick() : (double) ctx.insertTick;
+        return (int) (tick / juce::jmax (1, ctx.working.riff.barLengthTicks()));
+    };
+
+    auto panel = std::make_unique<ToolsPanel> (ctx, currentBar, [this] (bool withChords) { exportPattern (withChords); });
+    juce::CallOutBox::launchAsynchronously (std::move (panel), toolsButton.getBounds(), this);
+}
+
+void MyPatEdAudioProcessorEditor::exportPattern (bool withChords)
+{
+    auto folder = processor.getLastFolder();
+    if (! folder.isDirectory() || folder.isAChildOf (factoryLibraryFolder) || folder == factoryLibraryFolder)
+        folder = MyPatEdAudioProcessor::userPatternFolder();
+    folder.createDirectory();
+
+    const auto& riff = ctx.working.riff;
+    const auto name = juce::File::createLegalFileName ((riff.name.isNotEmpty() ? riff.name : juce::String ("Pattern"))
+                                                       + (withChords ? " (with chords)" : ""));
+
+    chooser = std::make_unique<juce::FileChooser> ("Export MIDI", folder.getChildFile (name + ".mid"), "*.mid");
+    chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
+                              | juce::FileBrowserComponent::warnAboutOverwriting,
+                          [this, withChords] (const juce::FileChooser& fc)
+    {
+        auto file = fc.getResult();
+        if (file == juce::File())
+            return;
+        if (! file.hasFileExtension ("mid;midi"))
+            file = file.withFileExtension ("mid");
+
+        if (file.isAChildOf (factoryLibraryFolder))
+        {
+            properties.setMessage ("The factory library is read-only.", true);
+            return;
+        }
+
+        if (writePattern (ctx.working.riff, file, 0, withChords))
+            properties.setMessage ("Exported " + file.getFullPathName() + (withChords ? "  (with the chord lane as notes)" : ""), false);
+        else
+            properties.setMessage ("Couldn't export " + file.getFullPathName(), true);
+    });
+}
+
 void MyPatEdAudioProcessorEditor::showHistoryMenu()
 {
     auto& um = processor.getUndoManager();
@@ -640,7 +693,7 @@ bool MyPatEdAudioProcessorEditor::keyPressed (const juce::KeyPress& key)
     {
         if (code >= '1' && code <= '7')
         {
-            setTool (tools[code - '1'].tool);
+            setTool (toolInfos[code - '1'].tool);
             return true;
         }
 
@@ -808,12 +861,18 @@ void MyPatEdAudioProcessorEditor::resized()
 
     // Header: pattern name in the middle; History, New, Load, Save As on the right
     auto h = headerArea.reduced (8, 5);
-    saveButton.setBounds (h.removeFromRight (104));
-    loadButton.setBounds (h.removeFromRight (86));
-    newButton.setBounds (h.removeFromRight (64));
-    historyButton.setBounds (h.removeFromRight (100));
-    presetBox = juce::Rectangle<int> (juce::jlimit (200, 320, getWidth() / 4), 24)
-                    .withCentre ({ juce::jmin (headerArea.getCentreX(), historyButton.getX() - 160), headerArea.getCentreY() });
+    saveButton.setBounds (h.removeFromRight (96));
+    loadButton.setBounds (h.removeFromRight (78));
+    newButton.setBounds (h.removeFromRight (60));
+    historyButton.setBounds (h.removeFromRight (92));
+    toolsButton.setBounds (h.removeFromRight (80));
+    dragHandle.setBounds (h.removeFromRight (104));
+    // The pattern name with < > between the title and the buttons, centred when there's room
+    const int titleRight = headerArea.getX() + 14 + 222;
+    const int spaceLeft = titleRight + 40, spaceRight = dragHandle.getX() - 40;   // room for < and >
+    const int boxWidth = juce::jlimit (120, 320, spaceRight - spaceLeft - 8);
+    const int centre = juce::jlimit (spaceLeft + boxWidth / 2, spaceRight - boxWidth / 2, headerArea.getCentreX());
+    presetBox = juce::Rectangle<int> (boxWidth, 24).withCentre ({ centre, headerArea.getCentreY() });
     prevButton.setBounds (presetBox.getX() - 32, presetBox.getY() - 3, 30, 30);
     nextButton.setBounds (presetBox.getRight() + 2, presetBox.getY() - 3, 30, 30);
 
