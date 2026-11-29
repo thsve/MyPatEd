@@ -91,7 +91,8 @@ namespace rgpe
                 return;
 
             const auto* chord = working.riff.chordAt (tick);
-            processor.previewStroke (note, chord != nullptr ? keyboardNotes (chord->chord) : std::vector<int> {});
+            processor.previewStroke (note, chord != nullptr ? keyboardNotes (chord->chord) : std::vector<int> {},
+                                     chord != nullptr ? working.riff.positionOf (*chord) : working.riff.chordPosition);
         }
 
         // Picks up changes made elsewhere (load, undo/redo, project load). True if there was one.

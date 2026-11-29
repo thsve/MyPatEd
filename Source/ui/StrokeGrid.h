@@ -82,7 +82,7 @@ private:
     int strumFamily = 0;            // Strum tool: 0 full, 1 muted, 2 slow, 3 top
     int previewTick = 0;            // where the clicked stroke is (its chord is held with the preview)
     std::map<int, rgpe::GuitarVoicing> voicingCache;   // by root/type/bass
-    const rgpe::GuitarVoicing& voicingFor (const rgpe::Chord&);
+    const rgpe::GuitarVoicing& voicingFor (const rgpe::ChordEvent&);   // in the chord's position
     juce::String strokeText (const rgpe::Stroke&);
     int loopDownTick = 0;
 

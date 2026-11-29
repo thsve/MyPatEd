@@ -163,12 +163,14 @@ void StrokeGrid::preview (int note)
     ctx.preview (note, previewTick);
 }
 
-const GuitarVoicing& StrokeGrid::voicingFor (const Chord& c)
+const GuitarVoicing& StrokeGrid::voicingFor (const ChordEvent& e)
 {
-    const int key = c.root * 10000 + c.type * 100 + (c.bass + 1);
+    const auto& c = e.chord;
+    const int position = namingPosition (ctx.working.riff.positionOf (e));
+    const int key = position * 1000000 + c.root * 10000 + c.type * 100 + (c.bass + 1);
     auto it = voicingCache.find (key);
     if (it == voicingCache.end())
-        it = voicingCache.emplace (key, guitarVoicing (c)).first;
+        it = voicingCache.emplace (key, guitarVoicing (c, position)).first;
     return it->second;
 }
 
@@ -189,7 +191,7 @@ juce::String StrokeGrid::strokeText (const Stroke& st)
     if (chord == nullptr)
         return {};
 
-    const auto p = strokePitch (st.note, voicingFor (chord->chord));
+    const auto p = strokePitch (st.note, voicingFor (*chord));
     if (! p)
         return {};
 

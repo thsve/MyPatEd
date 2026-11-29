@@ -55,7 +55,9 @@ namespace rgpe
             int tick, end;
             std::array<juce::int8, maxChordNotes> notes {};
             int count = 0;
+            int position = 1;             // RealGuitar chord position for it (1..5), sent as CC 111
         };
+        int patternPosition = 1;          // used where no chord has its own
         std::vector<ChordSpan> chords;
         std::vector<int> chordChanges;    // sorted, unique
         int chordIndexAt (int tick) const noexcept;
@@ -76,7 +78,8 @@ namespace rgpe
         void setRiff (const Riff& riff);
         // One stroke now, ~1/4 s long (the "feedback" click). With chord notes, the chord is held with
         // it (when nothing is playing and no chord comes in from the track), so RealGuitar can sound it.
-        void queuePreview (int note, int velocity, const std::vector<int>& chordNotes = {});
+        // position: RealGuitar chord position to set first (1..5; 0 = leave it)
+        void queuePreview (int note, int velocity, const std::vector<int>& chordNotes = {}, int position = 0);
 
         // Audio thread. midi holds the incoming events and is replaced by the output.
         void prepare (double sampleRate);
@@ -105,6 +108,8 @@ namespace rgpe
         bool inputChordActive() const noexcept;
         void releaseLaneChord (juce::MidiBuffer& out, int sample);
         void syncLaneChord (const PlaySchedule&, int chordIndex, int sample, juce::MidiBuffer& out);
+        void sendPosition (int position, int sample, juce::MidiBuffer& out);
+        int lastSentPosition = -1;   // chord position last sent to RealGuitar (-1: send again)
         void publishHeld();
 
         juce::MidiBuffer scratch;                // output being built (capacity kept between blocks)
@@ -144,6 +149,7 @@ namespace rgpe
             int note = -1, velocity = 100;
             std::array<juce::int8, PlaySchedule::maxChordNotes> chord {};
             int chordCount = 0;
+            int position = 0;
         };
         juce::AbstractFifo previewFifo { 32 };
         std::array<PreviewRequest, 32> previewQueue {};

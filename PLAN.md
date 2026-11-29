@@ -245,7 +245,7 @@ Split in two steps, so the grid can be tried in a host first.
 - **Saved** with the project, and in pattern files as text events (`MyPatEd chord Am7/G 1920`), which RealGuitar ignores.
 - **Note names** on String 1–4 and Bass I/II strokes, from a guitar voicing in chord position I (highest note E3..G#3): Bass I on the lowest string that has the bass at fret 0–4, the upper strings searched for the best voicing (all essential notes, every string sounding, top note in E3..G#3, low frets). Open position when the bass is open, or the chord uses two open strings (one for chords of 4+ notes); else a barre at the bass fret. Bass II: the fifth (or the root of a slash chord) on a neighbouring bass string. Matches the standard shapes for C, G, D, A, E, F, Am, Em, Dm, Bm, Cm, G7, C7, D7, A7, E7 (tested).
 - **Display** (right-click → Note names): Off, Pitch, Fret (string:fret on the basses), Pitch and fret, Velocity; middle C = C3 (RealGuitar, Cubase) or C4. The properties bar shows what a selected String/Bass stroke plays.
-- **Check sheet:** `docs/VoicingCheck.md` (16 chords, Steel and Classic); `MyPatEdTests --print-voicings` prints the plugin's side. Not done yet: chord position II–IV / Kbd, Drop Bass and Wide Fingerings as settings (only if the check sheet shows they're needed).
+- **Check sheet:** `docs/VoicingCheck.md` (16 chords, Steel and Classic); `MyPatEdTests --print-voicings` prints the plugin's side. Chord position II–IV: phase 7c. Not done: Drop Bass and Wide Fingerings as settings (only if the check sheet shows they're needed).
 - **Demo:** `docs/test-patterns/Chord names demo.mid` (C | Am picking, with its chord lane); `MyPatEdTests --write-chord-demo` writes it.
 
 ### Phase 6: Riffer extras (2026-11-29) ✅ host-tested in Cubase and Unify 2
@@ -274,6 +274,15 @@ Split in two steps, so the grid can be tried in a host first.
 - **Tab view** (`ui/TabView.*`): the **Strokes ▾ / Tab** switch below the Key box (or **T**, where the host lets the key through). It shares the selection, zoom, scroll, chord lane, velocity lane, overview, properties bar, keys and right-click menu with the Strokes view. Click selects and plays a stroke, Ctrl/Shift add, drag a box, drag to move in time, Erase deletes. Drawing new strokes is in the Strokes view (a string in the tab isn't one fixed stroke: Bass I is on string 5 for C, string 6 for G).
 - **Played MIDI goes out on the strokes' channel** (found while testing 7a): chords and other MIDI played into the plugin's track are sent on the output channel (Ch).
 - **Demo:** `docs/test-patterns/Strum demo.mid` (G | D with bass, full, muted, top, slow and slide strums); `MyPatEdTests --write-strum-demo` writes it. `Chord names demo.mid` shows picking.
+
+### Phase 7c: chord position (2026-11-29)
+
+RealGuitar's **Chord position** (I, II, III, IV) plays the chord higher up the neck. The plugin can set it (RealGuitar's fifth choice, Kbd, is left out on purpose: not needed):
+
+- **Pattern position:** the **Pos** box in the second row (Pos I default). Saved in the pattern (`MyPatEd chord position N` text event, only when it isn't I) and in the plugin state.
+- **Per chord:** the chord picker's position box: **Pattern pos.** (default: the pattern's), or I–IV. The chord lane shows it after the name, e.g. `C  (III)`. Saved in the chord's text event (`MyPatEd chord <sym> <len> <pos>`).
+- **Sent as CC 111** on the strokes' channel, just before a chord and before a preview, only when it changes: I = 8, II = 32, III = 64, IV = 96 (RealGuitar: 0–15 I, 16–47 II, 48–79 III, 80–111 IV). RealGuitar needs **MIDI CC Automation** switched on in its Setup panel.
+- **Note names and the Tab view follow the position** (`guitarVoicing (chord, position)`). Position I is the checked voicing. II–IV are a search: the chord shape up the neck whose highest note lies in RealGuitar's range for that position (I E3–G#3, II G3–B3, III A#3–D4, IV C#4–F4), bass on string 6/5 preferred. Check sheet: `docs/VoicingCheck.md`, section Chord positions II–IV.
 
 ---
 

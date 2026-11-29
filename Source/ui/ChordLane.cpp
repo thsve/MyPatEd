@@ -12,12 +12,25 @@ namespace
     class ChordPicker final : public juce::Component
     {
     public:
-        ChordPicker (Chord initial, bool flatNames,
-                     std::function<void (const Chord&)> changed,
-                     std::function<void (const Chord&)> play,
+        ChordPicker (Chord initial, int initialPosition, bool flatNames,
+                     std::function<void (const Chord&, int)> changed,
+                     std::function<void (const Chord&, int)> play,
                      std::function<void()> remove)
-            : chord (initial), flats (flatNames), onChanged (std::move (changed)), onPlay (std::move (play)), onDelete (std::move (remove))
+            : chord (initial), position (initialPosition), flats (flatNames),
+              onChanged (std::move (changed)), onPlay (std::move (play)), onDelete (std::move (remove))
         {
+            for (int p = 0; p <= 4; ++p)
+                positionBox.addItem (p == 0 ? juce::String ("Pattern pos.") : "Pos " + chordPositionName (p), p + 1);
+            positionBox.setTooltip ("RealGuitar chord position for this chord (sent before it). Pattern pos. = the pattern's");
+            positionBox.onChange = [this]
+            {
+                if (updating)
+                    return;
+                position = positionBox.getSelectedId() - 1;
+                if (onChanged) onChanged (chord, position);
+            };
+            addAndMakeVisible (positionBox);
+
             symbol.setTextToShowWhenEmpty ("Type a chord: Am7, D/F#, Bbmaj7", palette::textDim);
             symbol.setTooltip ("Type a chord symbol and press Enter");
             symbol.onReturnKey = [this] { applySymbol(); };
@@ -46,7 +59,7 @@ namespace
                 addAndMakeVisible (*b);
             }
 
-            playButton.onClick = [this] { if (onPlay) onPlay (chord); };
+            playButton.onClick = [this] { if (onPlay) onPlay (chord, position); };
             playButton.setTooltip ("Hear the chord (a full downstrum)");
             deleteButton.onClick = [this]
             {
@@ -74,8 +87,9 @@ namespace
             typeBox.setBounds (row);
             r.removeFromTop (6);
             row = r.removeFromTop (26);
-            deleteButton.setBounds (row.removeFromRight (80));
-            playButton.setBounds (row.removeFromLeft (80));
+            deleteButton.setBounds (row.removeFromRight (70));
+            playButton.setBounds (row.removeFromLeft (60));
+            positionBox.setBounds (row.reduced (6, 1));
         }
 
     private:
@@ -87,6 +101,7 @@ namespace
             bassBox.setSelectedId (chord.bass >= 0 ? chord.bass + 2 : 1, juce::dontSendNotification);
             symbol.setText (chordName (chord, flats), false);
             symbol.setColour (juce::TextEditor::textColourId, palette::text);
+            positionBox.setSelectedId (position + 1, juce::dontSendNotification);
         }
 
         void applyCombos()
@@ -100,7 +115,7 @@ namespace
             if (chord.bass == chord.root)
                 chord.bass = -1;
             show();
-            if (onChanged) onChanged (chord);
+            if (onChanged) onChanged (chord, position);
         }
 
         void applySymbol()
@@ -112,7 +127,7 @@ namespace
             {
                 chord = *c;
                 show();
-                if (onChanged) onChanged (chord);
+                if (onChanged) onChanged (chord, position);
             }
             else
             {
@@ -122,13 +137,14 @@ namespace
         }
 
         Chord chord;
+        int position = 0;
         bool flats;
         bool updating = false;
-        std::function<void (const Chord&)> onChanged, onPlay;
+        std::function<void (const Chord&, int)> onChanged, onPlay;
         std::function<void()> onDelete;
 
         juce::TextEditor symbol;
-        juce::ComboBox rootBox, typeBox, bassBox;
+        juce::ComboBox rootBox, typeBox, bassBox, positionBox;
         juce::TextButton playButton { "Play" }, deleteButton { "Delete" };
     };
 }
@@ -234,7 +250,10 @@ void ChordLane::paint (juce::Graphics& g)
         g.drawRoundedRectangle (r, 3.0f, sel ? 1.5f : 1.0f);
         g.setColour (palette::text);
         g.setFont (juce::FontOptions (12.5f, juce::Font::bold));
-        g.drawText (chordName (riff.chords[i].chord, fl), r.reduced (6.0f, 0.0f), juce::Justification::centredLeft, true);
+        auto name = chordName (riff.chords[i].chord, fl);
+        if (riff.chords[i].position > 0)
+            name << "  (" << chordPositionName (riff.chords[i].position) << ")";   // its own position
+        g.drawText (name, r.reduced (6.0f, 0.0f), juce::Justification::centredLeft, true);
     }
 
     if (riff.chords.empty())
@@ -297,18 +316,26 @@ void ChordLane::openPicker (int index)
     const int tick = event.tick;
 
     auto picker = std::make_unique<ChordPicker> (
-        event.chord, flats(),
-        [this, tick] (const Chord& c)
+        event.chord, event.position, flats(),
+        [this, tick] (const Chord& c, int position)
         {
             for (size_t i = 0; i < ctx.working.riff.chords.size(); ++i)
                 if (ctx.working.riff.chords[i].tick == tick)
                 {
                     const int len = ctx.working.riff.chords[i].length;
-                    ctx.apply ("Chord", [tick, len, c] (EditableRiff& e) { edit::setChord (e, tick, len, c); });
+                    ctx.apply ("Chord", [tick, len, c, position] (EditableRiff& e)
+                    {
+                        const int idx = edit::setChord (e, tick, len, c);
+                        if (idx >= 0)
+                            e.riff.chords[(size_t) idx].position = position;
+                    });
                     break;
                 }
         },
-        [this] (const Chord& c) { ctx.processor.previewStroke (17, keyboardNotes (c)); },
+        [this] (const Chord& c, int position)
+        {
+            ctx.processor.previewStroke (17, keyboardNotes (c), position > 0 ? position : ctx.working.riff.chordPosition);
+        },
         [this, tick]
         {
             for (size_t i = 0; i < ctx.working.riff.chords.size(); ++i)

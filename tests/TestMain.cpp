@@ -106,14 +106,15 @@ namespace
     }
 
     // The check-sheet table (docs/VoicingCheck.md): what the plugin names for each stroke
-    int printVoicings()
+    int printVoicings (int position)
     {
+        std::cout << "Chord position " << position << std::endl << std::endl;
         std::cout << "| Chord | Shape (6..1) | Bass I | Bass II | String 4 | String 3 | String 2 | String 1 |" << std::endl;
         std::cout << "|---|---|---|---|---|---|---|---|" << std::endl;
 
         for (auto symbol : { "C", "G", "D", "A", "E", "Am", "Em", "Dm", "F", "Bm", "Cm", "G7", "C7", "D/F#", "Bb", "F#m" })
         {
-            const auto v = rgpe::guitarVoicing (*rgpe::parseChord (symbol));
+            const auto v = rgpe::guitarVoicing (*rgpe::parseChord (symbol), position);
             auto cell = [&] (int strokeNote)
             {
                 const auto p = rgpe::strokePitch (strokeNote, v);
@@ -129,9 +130,9 @@ namespace
 
 int main (int argc, char* argv[])
 {
-    // MyPatEdTests --print-voicings
-    if (argc == 2 && juce::String (argv[1]) == "--print-voicings")
-        return printVoicings();
+    // MyPatEdTests --print-voicings [position 1..4]
+    if ((argc == 2 || argc == 3) && juce::String (argv[1]) == "--print-voicings")
+        return printVoicings (argc == 3 ? juce::jlimit (1, 4, juce::String (argv[2]).getIntValue()) : 1);
 
     // MyPatEdTests --write-strum-demo <file.mid>
     if (argc == 3 && juce::String (argv[1]) == "--write-strum-demo")

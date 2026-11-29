@@ -130,6 +130,38 @@ public:
                 }
         }
 
+        beginTest ("Chord positions II-IV: only chord notes, the right bass, the highest note in range");
+        {
+            static const int topLow[]  = { 0, 64, 67, 70, 73 };
+            static const int topHigh[] = { 0, 68, 71, 74, 77 };
+
+            for (int position = 2; position <= 4; ++position)
+                for (const char* type : { "", "m", "7", "m7", "maj7" })
+                    for (int root = 0; root < 12; ++root)
+                    {
+                        const Chord c { root, findChordType (type), -1 };
+                        const auto v = guitarVoicing (c, position);
+                        const auto pcs = c.pitchClasses();
+                        const auto label = chordName (c, false) + " pos " + juce::String (position) + " " + v.shape();
+
+                        expectEquals (v.bass1Pitch() % 12, root, label);
+                        int top = -1;
+                        for (int string = 1; string <= 6; ++string)
+                            if (const int p = v.pitchOfString (string); p >= 0)
+                            {
+                                expect (std::find (pcs.begin(), pcs.end(), p % 12) != pcs.end(), label);
+                                top = juce::jmax (top, p);
+                            }
+
+                        expect (top >= topLow[position] && top <= topHigh[position], label + " top " + juce::String (top));
+                    }
+
+            // Position I is unchanged (the verified shapes)
+            expectEquals (guitarVoicing (chord ("C"), 1).shape(), juce::String ("x32010"));
+            expectEquals (guitarVoicing (chord ("C")).shape(), juce::String ("x32010"));
+            expect (guitarVoicing (chord ("C"), 3).shape() != juce::String ("x32010"));
+        }
+
         beginTest ("Bass I and Bass II");
         {
             auto bassNames = [] (const char* symbol)
@@ -240,6 +272,8 @@ public:
             edit::setChord (e, 0, 4 * ticksPerQuarter, chord ("Am7"));
             edit::setChord (e, 4 * ticksPerQuarter, 4 * ticksPerQuarter, chord ("D/F#"));
 
+            e.riff.chordPosition = 3;
+            e.riff.chords[1].position = 4;   // IV for the second chord
             expect (riffFromValueTree (riffToValueTree (e.riff)) == e.riff);
 
             juce::MemoryOutputStream out;
@@ -248,6 +282,10 @@ public:
             const auto back = readPattern (in);
             expect (back.ok);
             expect (back.riff.chords == e.riff.chords);
+            expectEquals (back.riff.chordPosition, 3);
+            expectEquals (chordPositionCCValue (1), 8);
+            expectEquals (chordPositionCCValue (4), 96);
+            expectEquals (chordPositionName (4), juce::String ("IV"));
             expectEquals ((int) back.riff.strokes.size(), 1);
         }
     }

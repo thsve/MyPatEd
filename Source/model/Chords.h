@@ -55,7 +55,17 @@ namespace rgpe
         juce::String shape() const;                          // "x32010" (string 6 first, like chord charts)
     };
 
-    GuitarVoicing guitarVoicing (const Chord&);
+    // position: RealGuitar's chord position 1..4 (I: highest note E3..G#3, II: G3..B3, III: A#3..D4,
+    // IV: C#4..F4). Position I is the verified one (check sheet); II-IV search higher up the neck.
+    GuitarVoicing guitarVoicing (const Chord&, int position = 1);
+
+    // RealGuitar's chord position names and its CC 111 values (manual, MIDI CC automation map):
+    // 0-15 I, 16-47 II, 48-79 III, 80-111 IV (112-127 Kbd isn't offered)
+    inline constexpr int chordPositionCC = 111;
+    int chordPositionCCValue (int position) noexcept;   // 1..4
+    juce::String chordPositionName (int position);      // "I" .. "IV" (0: "Pattern")
+    // The position used for names and the Tab view (1..4)
+    inline int namingPosition (int position) noexcept   { return position >= 1 && position <= 4 ? position : 1; }
 
     // The pitch, string and fret a String 1-4 or Bass I/II stroke (notes 13..8) plays for a voicing.
     // nullopt for other strokes or a string the voicing doesn't use.

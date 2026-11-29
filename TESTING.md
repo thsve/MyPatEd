@@ -267,3 +267,27 @@ Back to the normal setup: one My RG Pattern Editor, one RealGuitar (no second Re
 | 5 Without chords | OK | OK |
 | 6 Played chords on another Ch | OK | OK |
 | 7 Frets match RealGuitar | OK | OK |
+
+## Phase 7c: chord position
+
+Normal setup (one My RG Pattern Editor, one RealGuitar). First, in RealGuitar's **Setup** panel, switch **MIDI CC Automation** on.
+
+1. **Pattern position:** New, add a C chord in the chord lane, a few strokes. Set **Pos** (second row, right) to III and play: RealGuitar's Chord position display shows III and the chord sounds higher. Back to I: it follows.
+2. **Preview:** transport stopped, change Pos to II and click a row label (e.g. Full ↓): RealGuitar switches to II before the stroke plays.
+3. **Per chord:** two chords (C | G). Click the G chord, set its position box to IV. The lane shows `G  (IV)`. Play: RealGuitar switches between the pattern's position and IV at each chord. Its **Play** button plays G in IV.
+4. **Names and Tab view:** with Pos III, click a String 1 stroke on C: the properties bar names the note of position III (C4, string 1 fret 8). The Tab view shows the higher frets.
+5. **Save and load:** Save As, then load it again: Pos and the chord's own position come back. Also after reopening the Cubase project.
+6. **Undo:** a Pos change is one step in History.
+7. **Check sheet:** fill in a few chords in `docs/VoicingCheck.md`, section Chord positions II–IV (Steel String).
+
+**Result 2026-11-29:** all checks passed. Kbd was then taken out (not needed).
+
+| Check | Cubase | Unify 2 |
+|---|---|---|
+| 1 Pattern position | OK | OK |
+| 2 Preview sets the position | OK | OK |
+| 3 Per chord | OK | OK |
+| 4 Names and Tab view | OK | OK |
+| 5 Save and load | OK | OK |
+| 6 Undo | OK | OK |
+| 7 Check sheet | OK | OK |

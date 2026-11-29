@@ -190,6 +190,20 @@ MyPatEdAudioProcessorEditor::MyPatEdAudioProcessorEditor (MyPatEdAudioProcessor&
     };
     addAndMakeVisible (sigBox);
 
+    for (int pos = 1; pos <= 4; ++pos)
+        positionBox.addItem ("Pos " + chordPositionName (pos), pos);
+    positionBox.setTooltip ("RealGuitar chord position (I-IV) for the pattern: sent to RealGuitar as CC 111 "
+                            "(turn on MIDI CC Automation in RealGuitar's Setup panel). Chords can have their own in the chord picker. "
+                            "Note names and the Tab view follow it");
+    positionBox.onChange = [this]
+    {
+        if (updatingControls || positionBox.getSelectedId() <= 0)
+            return;
+        const int pos = positionBox.getSelectedId();
+        ctx.apply ("Chord position", [pos] (EditableRiff& e) { e.riff.chordPosition = pos; });
+    };
+    addAndMakeVisible (positionBox);
+
     moreRowsButton.setClickingTogglesState (true);
     moreRowsButton.setTooltip ("Show the rarely used strokes: muted top strums and the 'semitones lower' slide strums");
     moreRowsButton.onClick = [this]
@@ -267,6 +281,8 @@ void MyPatEdAudioProcessorEditor::updatePatternControls()
         barsBox.setSelectedId (bars, juce::dontSendNotification);
     else
         barsBox.setText (barText (bars), juce::dontSendNotification);
+
+    positionBox.setSelectedId (juce::jlimit (1, 4, riff.chordPosition), juce::dontSendNotification);
 
     const auto sig = juce::String (riff.timeSigNumerator) + "/" + juce::String (riff.timeSigDenominator);
     if (const int i = timeSignatures.indexOf (sig); i >= 0)
@@ -931,7 +947,9 @@ void MyPatEdAudioProcessorEditor::resized()
     // Row 2: properties of the selection; pattern length, time signature, more rows on the right
     p.removeFromTop (4);
     auto row2 = p.removeFromTop (28);
-    moreRowsButton.setBounds (row2.removeFromRight (128));
+    moreRowsButton.setBounds (row2.removeFromRight (112));
+    row2.removeFromRight (4);
+    positionBox.setBounds (row2.removeFromRight (78).reduced (0, 2));
     row2.removeFromRight (4);
     sigBox.setBounds (row2.removeFromRight (66).reduced (0, 2));
     row2.removeFromRight (6);

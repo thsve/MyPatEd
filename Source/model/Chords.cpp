@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <limits>
 #include <map>
 #include <set>
 #include <string>
@@ -233,8 +234,139 @@ namespace rgpe
         return s;
     }
 
-    GuitarVoicing guitarVoicing (const Chord& chord)
+    namespace
     {
+        // Positions II-IV: the best voicing whose highest note is in the position's range, searched over
+        // every Bass I place (strings 6, 5, 4) and four-fret hand positions around it
+        GuitarVoicing voicingHigherUp (const Chord& chord, int position)
+        {
+            static const int topLow[]  = { 0, 64, 67, 70, 73 };   // RealGuitar manual: I E3-G#3, II G3-B3,
+            static const int topHigh[] = { 0, 68, 71, 74, 77 };   // III A#3-D4, IV C#4-F4
+            const int tLo = topLow[position], tHi = topHigh[position];
+
+            const auto pcs = chord.pitchClasses();
+            const std::set<int> tones (pcs.begin(), pcs.end());
+            const int bassPc = chord.bassClass();
+            std::set<int> required (tones);
+            if (tones.size() >= 4)
+                required.erase ((chord.root + 7) % 12);
+
+            GuitarVoicing best;
+            int bestScore = std::numeric_limits<int>::min();
+            int bestLo = 0, bestHi = 4;
+
+            for (int bassString : { 6, 5, 4 })
+            {
+                for (int bassFret = 0; bassFret <= 14; ++bassFret)
+                {
+                    if ((GuitarVoicing::openStringPitch (bassString) + bassFret) % 12 != bassPc)
+                        continue;
+
+                    for (int lo = juce::jmax (1, bassFret - 3); lo <= juce::jmax (1, bassFret); ++lo)
+                    {
+                        const int hi = lo + 3;
+                        const bool allowOpen = lo <= 2;
+                        const int top = bassString - 1;
+
+                        std::vector<std::vector<int>> cands ((size_t) top + 1);
+                        for (int st = 1; st <= top; ++st)
+                        {
+                            if (allowOpen && tones.count (GuitarVoicing::openStringPitch (st) % 12))
+                                cands[(size_t) st].push_back (0);
+                            for (int f = lo; f <= hi; ++f)
+                                if (tones.count ((GuitarVoicing::openStringPitch (st) + f) % 12))
+                                    cands[(size_t) st].push_back (f);
+                            if (cands[(size_t) st].empty())
+                                cands[(size_t) st].push_back (-1);
+                        }
+
+                        std::array<int, 6> pick {};
+                        pick.fill (-1);
+                        pick[(size_t) bassString - 1] = bassFret;
+
+                        std::function<void (int)> walk = [&] (int st)
+                        {
+                            if (st > top)
+                            {
+                                std::set<int> got { bassPc };
+                                int muted = 0, fretSum = 0;
+                                for (int t = 1; t <= top; ++t)
+                                {
+                                    const int f = pick[(size_t) t - 1];
+                                    if (f < 0) { ++muted; continue; }
+                                    got.insert ((GuitarVoicing::openStringPitch (t) + f) % 12);
+                                    fretSum += f;
+                                }
+
+                                int covered = 0;
+                                for (auto r : required)
+                                    covered += got.count (r) ? 1 : 0;
+
+                                const int topNote = pick[0] >= 0 ? GuitarVoicing::openStringPitch (1) + pick[0] : 0;
+                                int score = covered * 100 - muted * 80 - fretSum / 4;
+                                score += (topNote >= tLo && topNote <= tHi) ? 60 : -10 * juce::jmin (std::abs (topNote - tLo), std::abs (topNote - tHi));
+                                score -= bassString == 4 ? 15 : 0;   // fuller chords from the low strings
+
+                                if (score > bestScore)
+                                {
+                                    bestScore = score;
+                                    best.fret = pick;
+                                    best.bass1String = bassString;
+                                    best.bass1Fret = bassFret;
+                                    bestLo = allowOpen ? 0 : lo;
+                                    bestHi = hi + 1;
+                                }
+                                return;
+                            }
+
+                            for (auto f : cands[(size_t) st])
+                            {
+                                pick[(size_t) st - 1] = f;
+                                walk (st + 1);
+                            }
+                        };
+
+                        walk (1);
+                    }
+                }
+            }
+
+            // Bass II: the fifth (or the root of a slash chord) on a neighbouring bass string, in the hand position
+            int alt = (chord.root + 7) % 12;
+            if (chord.bass >= 0 && chord.bass != chord.root)
+                alt = chord.root;
+            else if (! tones.count (alt))
+                for (int iv : { 6, 8, 4, 3, 5, 2 })
+                    if (tones.count ((chord.root + iv) % 12)) { alt = (chord.root + iv) % 12; break; }
+
+            best.bass2String = best.bass1String;
+            best.bass2Fret = best.bass1Fret;
+            const std::vector<int> order = best.bass1String == 6 ? std::vector<int> { 5, 4 }
+                                         : best.bass1String == 5 ? std::vector<int> { 6, 4 }
+                                                                 : std::vector<int> { 5, 6 };
+            for (int st : order)
+            {
+                bool found = false;
+                for (int f = bestLo; f <= bestHi && ! found; ++f)
+                    if ((GuitarVoicing::openStringPitch (st) + f) % 12 == alt)
+                    {
+                        best.bass2String = st;
+                        best.bass2Fret = f;
+                        found = true;
+                    }
+                if (found)
+                    break;
+            }
+
+            return best;
+        }
+    }
+
+    GuitarVoicing guitarVoicing (const Chord& chord, int position)
+    {
+        if (position >= 2 && position <= 4)
+            return voicingHigherUp (chord, position);
+
         GuitarVoicing v;
         const auto pcs = chord.pitchClasses();
         const std::set<int> tones (pcs.begin(), pcs.end());
@@ -386,6 +518,18 @@ namespace rgpe
         }
 
         return v;
+    }
+
+    int chordPositionCCValue (int position) noexcept
+    {
+        static const int values[] = { 8, 8, 32, 64, 96 };
+        return values[juce::jlimit (0, 4, position)];
+    }
+
+    juce::String chordPositionName (int position)
+    {
+        static const char* const names[] = { "Pattern", "I", "II", "III", "IV" };
+        return names[juce::jlimit (0, 4, position)];
     }
 
     std::optional<StrokePitch> strokePitch (int strokeNote, const GuitarVoicing& v)

@@ -13,6 +13,7 @@ namespace rgpe
         // The chord lane is kept in pattern files as text events, which RealGuitar ignores:
         // "MyPatEd chord <symbol> <length in file ticks>"
         const juce::String chordTag { "MyPatEd chord " };
+        const juce::String positionTag { "MyPatEd chord position " };   // the pattern's chord position (1..5)
 
         bool isPlaceholderName (const juce::String& s)
         {
@@ -157,13 +158,20 @@ namespace rgpe
                     }
                 }
                 else if (m.isTextMetaEvent() && m.getMetaEventType() == 1
-                         && m.getTextFromTextMetaEvent().startsWith (chordTag))
+                         && m.getTextFromTextMetaEvent().startsWith (chordTag)
+                         && ! m.getTextFromTextMetaEvent().startsWith (positionTag))
                 {
                     juce::StringArray parts;
                     parts.addTokens (m.getTextFromTextMetaEvent().substring (chordTag.length()), " ", {});
-                    if (parts.size() == 2)
+                    if (parts.size() >= 2)
                         if (const auto chord = parseChord (parts[0]))
-                            riff.chords.push_back ({ tick, juce::jmax (1, toTicks (parts[1].getDoubleValue())), *chord });
+                            riff.chords.push_back ({ tick, juce::jmax (1, toTicks (parts[1].getDoubleValue())), *chord,
+                                                     parts.size() >= 3 ? juce::jlimit (0, 4, parts[2].getIntValue()) : 0 });
+                }
+                else if (m.isTextMetaEvent() && m.getMetaEventType() == 1
+                         && m.getTextFromTextMetaEvent().startsWith (positionTag))
+                {
+                    riff.chordPosition = juce::jlimit (1, 4, m.getTextFromTextMetaEvent().substring (positionTag.length()).getIntValue());
                 }
                 else if (m.isTrackNameEvent())
                 {
@@ -303,9 +311,13 @@ namespace rgpe
         if (riff.name.isNotEmpty())
             notes.addEvent (juce::MidiMessage::textMetaEvent (3, riff.name).withTimeStamp (0));
 
+        if (riff.chordPosition != 1)
+            notes.addEvent (juce::MidiMessage::textMetaEvent (1, positionTag + juce::String (riff.chordPosition)).withTimeStamp (0));
+
         for (const auto& c : riff.chords)
             notes.addEvent (juce::MidiMessage::textMetaEvent (1, chordTag + chordName (c.chord, false) + " "
-                                                                 + juce::String ((juce::int64) toFile (c.length)))
+                                                                 + juce::String ((juce::int64) toFile (c.length))
+                                                                 + (c.position > 0 ? " " + juce::String (c.position) : juce::String()))
                                 .withTimeStamp (toFile (c.tick)));
 
         if (includeChordNotes)

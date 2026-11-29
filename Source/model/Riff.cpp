@@ -13,6 +13,8 @@ namespace rgpe
         const juce::Identifier rootId      { "root" };
         const juce::Identifier typeId      { "type" };
         const juce::Identifier bassId      { "bass" };
+        const juce::Identifier positionId  { "position" };
+        const juce::Identifier chordPosId  { "chordPosition" };
 
         const juce::Identifier nameId      { "name" };
         const juce::Identifier sigNumId    { "sigNum" };
@@ -84,7 +86,8 @@ namespace rgpe
          .setProperty (minorId, riff.keyIsMinor, nullptr)
          .setProperty (ppqId, riff.sourcePpq, nullptr)
          .setProperty (loopStartId, riff.loopStart, nullptr)
-         .setProperty (loopEndId, riff.loopEnd, nullptr);
+         .setProperty (loopEndId, riff.loopEnd, nullptr)
+         .setProperty (chordPosId, riff.chordPosition, nullptr);
 
         for (const auto& s : riff.strokes)
         {
@@ -116,7 +119,8 @@ namespace rgpe
              .setProperty (lenId, c.length, nullptr)
              .setProperty (rootId, c.chord.root, nullptr)
              .setProperty (typeId, c.chord.type, nullptr)
-             .setProperty (bassId, c.chord.bass, nullptr);
+             .setProperty (bassId, c.chord.bass, nullptr)
+             .setProperty (positionId, c.position, nullptr);
             v.appendChild (t, nullptr);
         }
 
@@ -141,6 +145,7 @@ namespace rgpe
         r.sourcePpq          = (int) v.getProperty (ppqId, 0);
         r.loopStart          = juce::jmax (0, (int) v.getProperty (loopStartId, 0));
         r.loopEnd            = juce::jmax (0, (int) v.getProperty (loopEndId, 0));
+        r.chordPosition      = juce::jlimit (1, 4, (int) v.getProperty (chordPosId, 1));
 
         for (const auto& c : v)
         {
@@ -163,6 +168,7 @@ namespace rgpe
                 e.chord.root = juce::jlimit (0, 11, (int) c.getProperty (rootId, 0));
                 e.chord.type = juce::jlimit (0, (int) chordTypes().size() - 1, (int) c.getProperty (typeId, 0));
                 e.chord.bass = juce::jlimit (-1, 11, (int) c.getProperty (bassId, -1));
+                e.position = juce::jlimit (0, 4, (int) c.getProperty (positionId, 0));
                 r.chords.push_back (e);
             }
             else if (c.hasType (ccType))

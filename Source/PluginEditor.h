@@ -80,7 +80,7 @@ private:
     juce::TextButton followButton { "Follow" }, feedbackButton { "Feedback" };
 
     // Second row, right of the properties: pattern length, time signature, more rows
-    juce::ComboBox barsBox, sigBox;
+    juce::ComboBox barsBox, sigBox, positionBox;
     juce::TextButton moreRowsButton { "More rows" };
 
     LibraryPanel libraryPanel;

@@ -287,6 +287,64 @@ public:
             expect (rig.balanced());
         }
 
+        beginTest ("Chord position: CC 111 before the chord, the pattern's or the chord's own");
+        {
+            Riff riff;
+            riff.lengthTicks = 8 * q;
+            riff.chordPosition = 2;                                                  // pattern: II
+            riff.chords = { { 0, 4 * q, *parseChord ("C") },                         // uses II
+                            { 4 * q, 4 * q, *parseChord ("Am"), 4 } };               // its own: IV
+            PatternPlayer player;
+            player.prepare (sr);
+            player.setRiff (riff);
+            PlayerSettings settings;
+            settings.outChannel = 3;
+
+            std::vector<std::pair<juce::int64, juce::String>> seen;   // CC 111 values and note-ons, in order
+            for (int block = 0; block < 8; ++block)
+            {
+                juce::MidiBuffer midi;
+                player.process ({ true, block * 1.0, 120.0 }, settings, 24000, midi);
+                for (const auto m : midi)
+                {
+                    const auto& msg = m.getMessage();
+                    if (msg.isController() && msg.getControllerNumber() == 111)
+                    {
+                        expectEquals (msg.getChannel(), 3);
+                        seen.push_back ({ block * 24000 + m.samplePosition, "cc" + juce::String (msg.getControllerValue()) });
+                    }
+                    else if (msg.isNoteOn() && msg.getNoteNumber() >= 40)
+                        seen.push_back ({ block * 24000 + m.samplePosition, "n" + juce::String (msg.getNoteNumber()) });
+                }
+            }
+
+            const std::vector<std::pair<juce::int64, juce::String>> expected {
+                { 0, "cc32" }, { 0, "n60" }, { 0, "n64" }, { 0, "n67" },                   // II, then C
+                { 96000, "cc96" }, { 96000, "n57" }, { 96000, "n60" }, { 96000, "n64" } }; // IV, then Am
+            expect (seen == expected, "position before each chord");
+
+            // Stop and start again: sent again (RealGuitar may have been changed by hand)
+            juce::MidiBuffer stop, again;
+            player.process ({}, settings, 100, stop);
+            player.process ({ true, 0.0, 120.0 }, settings, 100, again);
+            int ccs = 0;
+            for (const auto m : again)
+                ccs += m.getMessage().isController() && m.getMessage().getControllerNumber() == 111 ? 1 : 0;
+            expectEquals (ccs, 1);
+        }
+
+        beginTest ("Chord position: a preview sets it first");
+        {
+            PatternPlayer player;
+            player.prepare (sr);
+            PlayerSettings settings;
+            player.queuePreview (17, 100, keyboardNotes (*parseChord ("C")), 3);
+            juce::MidiBuffer midi;
+            player.process ({}, settings, 100, midi);
+            auto it = midi.begin();
+            expect (it != midi.end() && (*it).getMessage().isController() && (*it).getMessage().getControllerValue() == 64);
+        }
+
         beginTest ("Velocities kept; every stroke on the output channel");
         {
             Rig rig;

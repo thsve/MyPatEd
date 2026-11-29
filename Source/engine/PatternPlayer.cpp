@@ -24,6 +24,7 @@ namespace rgpe
         s.version = version;
         s.lengthTicks = juce::jmax (0, riff.lengthTicks);
         s.bpm = riff.bpm > 0.0 ? riff.bpm : 120.0;
+        s.patternPosition = juce::jlimit (1, 4, riff.chordPosition);
 
         if (riff.hasLoopArea())
         {
@@ -51,6 +52,7 @@ namespace rgpe
                 continue;
 
             ChordSpan span { c.tick, juce::jmin (c.end(), s.lengthTicks) };
+            span.position = riff.positionOf (c);
             for (auto n : keyboardNotes (c.chord))
                 if (span.count < maxChordNotes)
                     span.notes[(size_t) span.count++] = (juce::int8) n;
@@ -90,7 +92,7 @@ namespace rgpe
         schedules.publish();
     }
 
-    void PatternPlayer::queuePreview (int note, int velocity, const std::vector<int>& chordNotes)
+    void PatternPlayer::queuePreview (int note, int velocity, const std::vector<int>& chordNotes, int position)
     {
         const auto scope = previewFifo.write (1);
 
@@ -99,6 +101,7 @@ namespace rgpe
             PreviewRequest r;
             r.note = note;
             r.velocity = juce::jlimit (1, 127, velocity);
+            r.position = juce::jlimit (0, 4, position);
             for (auto n : chordNotes)
                 if (r.chordCount < PlaySchedule::maxChordNotes && n >= 0 && n <= 127)
                     r.chord[(size_t) r.chordCount++] = (juce::int8) n;
@@ -121,8 +124,22 @@ namespace rgpe
             }
     }
 
+    void PatternPlayer::sendPosition (int position, int sample, juce::MidiBuffer& out)
+    {
+        if (position < 1 || position == lastSentPosition)
+            return;
+
+        out.addEvent (juce::MidiMessage::controllerEvent (soundingChannel, chordPositionCC, chordPositionCCValue (position)), sample);
+        lastSentPosition = position;
+    }
+
     void PatternPlayer::syncLaneChord (const PlaySchedule& sched, int chordIndex, int sample, juce::MidiBuffer& out)
     {
+        // The chord position first: the chord's own, or the pattern's (RealGuitar builds the chord with it)
+        sendPosition (chordIndex >= 0 && chordIndex < (int) sched.chords.size() ? sched.chords[(size_t) chordIndex].position
+                                                                                  : sched.patternPosition,
+                      sample, out);
+
         const bool sounding = std::any_of (laneOn.begin(), laneOn.end(), [] (bool b) { return b; });
         const bool wanted = chordIndex >= 0 && ! inputChordActive();
 
@@ -335,7 +352,10 @@ namespace rgpe
                 pending.channel = soundingChannel;
                 pending.samplesLeft = (int) (previewSeconds * sampleRate);
 
-                // Hold the chord with it, unless one is coming in or the pattern is playing
+                // The chord position, then the chord with it, unless one is coming in or the pattern is playing
+                if (! running.load() && req.position > 0)
+                    sendPosition (req.position, 0, out);
+
                 if (! running.load() && ! inputChordActive())
                     for (int k = 0; k < req.chordCount; ++k)
                     {
@@ -413,6 +433,7 @@ namespace rgpe
             stopStrokes (scratch, 0);
             releaseLaneChord (scratch, 0);
             laneChord = -1;
+            lastSentPosition = -1;
             soundingChannel = channel;
         }
 
@@ -464,6 +485,7 @@ namespace rgpe
 
             releaseLaneChord (scratch, 0);
             laneChord = -1;
+            lastSentPosition = -1;
 
             wasRunning = false;
             running.store (false);

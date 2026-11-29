@@ -31,6 +31,7 @@ namespace rgpe
         int tick = 0;
         int length = 4 * ticksPerQuarter;
         Chord chord;
+        int position = 0;        // RealGuitar chord position for this chord: 0 = the pattern's, 1..4 = I..IV
 
         int end() const noexcept { return tick + length; }
         bool operator== (const ChordEvent&) const = default;
@@ -59,6 +60,7 @@ namespace rgpe
         bool keyIsMinor = false;
         int sourcePpq = 0;                       // resolution of the file it came from (0 = new riff)
         int loopStart = 0, loopEnd = 0;          // loop area for the plugin's own Play (end <= start: the whole pattern)
+        int chordPosition = 1;                   // RealGuitar chord position: 1..4 = I..IV (sent as CC 111)
 
         std::vector<Stroke> strokes;             // sorted by tick, then note
         std::vector<ControlEvent> controls;      // sorted by tick
@@ -66,6 +68,9 @@ namespace rgpe
 
         // The chord at a tick (nullptr if none)
         const ChordEvent* chordAt (int tick) const noexcept;
+
+        // A chord's position (its own, or the pattern's): 1..5
+        int positionOf (const ChordEvent& c) const noexcept { return c.position > 0 ? c.position : chordPosition; }
 
         int barLengthTicks() const noexcept;
         int numBars() const noexcept;            // rounded up
