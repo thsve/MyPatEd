@@ -16,6 +16,9 @@ namespace rgpe
     // Riffer's tools, numbered like its keys: 1 Select, 2 Strum, 3 Split, 4 Glue, 5 Erase, 6 Draw, 7 Mute
     enum class Tool { select, strum, split, glue, erase, draw, mute };
 
+    // The pattern area shows the strokes, or the same strokes as tablature (Riffer's two modes)
+    enum class View { strokes, tab };
+
     struct EditSettings
     {
         Tool tool = Tool::select;
@@ -27,6 +30,7 @@ namespace rgpe
         bool feedback = true;                  // play strokes when they're clicked, drawn or moved
         bool followPlayhead = false;           // auto scroll (F)
         NoteDisplay noteDisplay = NoteDisplay::pitch;
+        View view = View::strokes;
         int middleCOctave = 3;                 // 3: RealGuitar and Cubase (60 = C3); 4: 60 = C4
 
         // Tools panel (phase 6): kept while the window is open

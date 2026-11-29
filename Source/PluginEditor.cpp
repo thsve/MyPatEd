@@ -203,10 +203,19 @@ MyPatEdAudioProcessorEditor::MyPatEdAudioProcessorEditor (MyPatEdAudioProcessor&
     // ---- Editor parts
     addAndMakeVisible (properties);
     addAndMakeVisible (grid);
+    addChildComponent (tabView);
+    tabView.onContextMenu = [this] { showContextMenu(); };
+
+    viewBox.addItem ("Strokes", 1);
+    viewBox.addItem ("Tab", 2);
+    viewBox.setSelectedId (1, juce::dontSendNotification);
+    viewBox.setTooltip ("Strokes, or the same strokes as tablature with the frets of the chord lane's chords (T)");
+    viewBox.onChange = [this] { setView (viewBox.getSelectedId() == 2 ? View::tab : View::strokes); };
+    addAndMakeVisible (viewBox);
     addAndMakeVisible (chordLane);
     addAndMakeVisible (velocityLane);
     addAndMakeVisible (overview);
-    grid.onViewChanged = [this] { chordLane.repaint(); velocityLane.repaint(); overview.repaint(); };
+    grid.onViewChanged = [this] { chordLane.repaint(); tabView.repaint(); velocityLane.repaint(); overview.repaint(); };
     grid.onContextMenu = [this] { showContextMenu(); };
 
     ctx.onChanged = [this] { riffOrSelectionChanged(); };
@@ -239,6 +248,7 @@ void MyPatEdAudioProcessorEditor::setTool (Tool tool)
 void MyPatEdAudioProcessorEditor::riffOrSelectionChanged()
 {
     grid.riffChanged();
+    tabView.repaint();
     chordLane.update();
     velocityLane.repaint();
     overview.repaint();
@@ -525,6 +535,18 @@ void MyPatEdAudioProcessorEditor::showContextMenu()
     });
 }
 
+void MyPatEdAudioProcessorEditor::setView (View v)
+{
+    // The stroke grid stays laid out underneath: it keeps the zoom and scroll both views share
+    ctx.settings.view = v;
+    const bool tab = v == View::tab;
+    grid.setVisible (! tab);
+    tabView.setVisible (tab);
+    viewBox.setSelectedId (tab ? 2 : 1, juce::dontSendNotification);
+    viewBox.toFront (false);
+    (tab ? static_cast<juce::Component&> (tabView) : grid).grabKeyboardFocus();
+}
+
 void MyPatEdAudioProcessorEditor::showToolsPanel()
 {
     auto currentBar = [this]
@@ -724,6 +746,10 @@ bool MyPatEdAudioProcessorEditor::keyPressed (const juce::KeyPress& key)
                 perform (C::loopFromSelection);
                 return true;
 
+            case 'T':
+                setView (ctx.settings.view == View::tab ? View::strokes : View::tab);
+                return true;
+
             default: break;
         }
     }
@@ -768,6 +794,7 @@ void MyPatEdAudioProcessorEditor::timerCallback()
         }
 
         grid.repaint();
+        tabView.repaint();
         overview.repaint();
     }
 
@@ -921,6 +948,9 @@ void MyPatEdAudioProcessorEditor::resized()
     velocityLane.setBounds (p.removeFromBottom (juce::jlimit (44, 80, p.getHeight() / 6)));
     p.removeFromBottom (2);
     grid.setBounds (p);
+    tabView.setBounds (p);
+    viewBox.setBounds (p.getX(), p.getY(), StrokeGrid::labelWidth - 8, StrokeGrid::rulerHeight - 1);
+    viewBox.toFront (false);
 
     processor.setEditorSize ({ getWidth(), getHeight() });
 }

@@ -244,7 +244,10 @@ namespace rgpe
 
         for (const auto m : in)
         {
-            const auto& msg = m.getMessage();
+            // Everything played into the track goes on to RealGuitar on the strokes' channel
+            auto msg = m.getMessage();
+            if (msg.getChannel() > 0)
+                msg.setChannel (soundingChannel);
             const int s = m.samplePosition;
 
             if (msg.isNoteOnOrOff() && inMainZone (msg.getNoteNumber()))

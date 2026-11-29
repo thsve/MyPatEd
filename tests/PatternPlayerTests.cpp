@@ -466,6 +466,27 @@ public:
             expectEquals (offs, 1);
         }
 
+        beginTest ("MIDI played into the track goes out on the strokes' channel");
+        {
+            Rig rig;
+            rig.settings.outChannel = 16;
+            rig.run (2, 100, [] (auto) { return TransportInfo {}; }, [] (juce::int64 t, juce::MidiBuffer& m)
+            {
+                if (t == 0)
+                {
+                    m.addEvent (juce::MidiMessage::noteOn (1, 60, (juce::uint8) 90), 0);    // a chord key on channel 1
+                    m.addEvent (juce::MidiMessage::controllerEvent (1, 64, 127), 0);        // sustain pedal
+                }
+                if (t == 100)
+                    m.addEvent (juce::MidiMessage::noteOff (1, 60), 0);
+            });
+
+            expectEquals (rig.count (true), 1);
+            expectEquals (rig.count (false), 1);
+            for (const auto& e : rig.events)
+                expectEquals (e.channel, 16);
+        }
+
         beginTest ("Switching latch off releases the latched chord");
         {
             Rig rig;

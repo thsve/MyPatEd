@@ -243,3 +243,27 @@ Steel String is enough (Multi mode with Strum: Silent, or Solo).
 | 6 Export MIDI (with and without chords) | OK | OK |
 | 7 Drag MIDI to a track | OK | OK |
 | 8 Undo | OK | OK |
+
+## Phase 7: Tab view
+
+Back to the normal setup: one My RG Pattern Editor, one RealGuitar (no second RealGuitar, no channel filters).
+
+1. **Picking:** Load `docs/test-patterns/Chord names demo.mid` and choose **Tab** in the box below Key. Bar 1 (C): 3 on string 5, 0 G, 1 B, 0 e, 3 on string 6, 2 D, 1 B, 0 e. Bar 2 (Am): 0 A, 2 G, 1 B, 0 e, 0 low E, 2 D, 1 B, 0 e.
+2. **Strums:** Load `docs/test-patterns/Strum demo.mid`, Tab view. G: full strums 3-0-0-0-2-3 with down/up signs, the muted strum as x, top strums on strings 1–4 only. D: 2-3-2-0, the slow strum (blue, ~), the slide strum 2 frets lower.
+3. **Same pattern:** switch between Strokes and Tab while it plays: the same strokes, the playhead in both. Change a chord in the chord lane: the frets in the Tab view follow.
+4. **In the Tab view:** click a stroke (it plays and shows in the properties bar), Ctrl-click, drag a box, drag to move in time, Erase, Delete, Ctrl+Z, the right-click menu, zoom and scroll.
+5. **Without chords:** a factory pattern without chords shows the strokes on their strings with dots, and the hint.
+6. **Played chords:** hold a chord on the plugin's track while it plays: RealGuitar plays it (on the strokes' channel, also with Ch other than 1).
+7. Compare a few frets with RealGuitar's fretboard while it plays.
+
+**Result 2026-11-29:** all checks passed.
+
+| Check | Cubase | Unify 2 |
+|---|---|---|
+| 1 Picking in the Tab view | OK | OK |
+| 2 Strums in the Tab view | OK | OK |
+| 3 Same pattern, chords followed | OK | OK |
+| 4 Editing in the Tab view | OK | OK |
+| 5 Without chords | OK | OK |
+| 6 Played chords on another Ch | OK | OK |
+| 7 Frets match RealGuitar | OK | OK |

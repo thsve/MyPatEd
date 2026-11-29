@@ -10,6 +10,7 @@
 #include "ui/PatLookAndFeel.h"
 #include "ui/PropertiesBar.h"
 #include "ui/StrokeGrid.h"
+#include "ui/TabView.h"
 #include "ui/ToolsPanel.h"
 
 // Main window: header (previous/next, pattern name, History, New, Load, Save As), transport
@@ -52,6 +53,7 @@ private:
     void showContextMenu();
     void showHistoryMenu();
     void showToolsPanel();
+    void setView (rgpe::View);
     void exportPattern (bool withChords);
 
     MyPatEdAudioProcessor& processor;
@@ -84,6 +86,8 @@ private:
     LibraryPanel libraryPanel;
     PropertiesBar properties;
     StrokeGrid grid;
+    TabView tabView { ctx, grid };
+    juce::ComboBox viewBox;
     ChordLane chordLane;
     VelocityLane velocityLane;
     Overview overview;

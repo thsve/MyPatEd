@@ -164,7 +164,7 @@ tests/                     juce::UnitTest console app (MyPatEdTests), registered
 | **4. Library** ✅ | Browser for Factory / User, filters, ReadMe info, audition, previous/next, favorites, save to the user folder | Any factory pattern is found, auditioned and loaded in a few clicks |
 | **5. Chords and note names** ✅ | Chord lane, chord picker, Key/transpose, chord output, voicing model, note display, check sheet | Names match RealGuitar on the check sheet for Steel and Classic |
 | **6. Riffer extras** ✅ | Dice, humanize, swing, time stretch, drag MIDI to host, export. Presets: covered by the library (a pattern file is the preset) | — |
-| **7. (Optional) Melody/tab lane** | Solo-mode notes with a key-switch map you set up yourself. Option: RealGuitar Classic's **MIDI Guitar mode** (Solo mode, Guitar button; manual p. 102) takes MIDI channels 1–6 as strings 1–6 with their own pitch bend, so the plugin could choose the exact string for each note (like Riffer's tablature) and bend or slide one string | — |
+| **7. Tab view** ✅ | The pattern shown as tablature: the same strokes, on six strings with the frets of the chord lane's chords (Riffer's piano roll / tablature switch) | The Tab view shows what the Strokes view shows |
 | **8. Release** | HTML manual, `TESTING.md` host checklist | Host checks pass |
 
 ### Phase 2: playback (2026-11-28)
@@ -260,6 +260,20 @@ Split in two steps, so the grid can be tried in a host first.
 - **⇲ Drag MIDI** (header): drag the pattern onto a DAW track. The file goes to `%TEMP%\MyPatEd\<name>.mid`. With chords included, put the clip on a RealGuitar track, not on this plugin's track (the plugin would send the chords a second time).
 - **Presets:** not a separate format. A pattern file is the preset (strokes, chord lane, key, tempo), and the library browses them.
 - **Header** fits the pattern name between the title and the buttons (checked at 1040 and 1180 px). The snapshot tool also writes `<out>-tools.png` with the Tools panel.
+
+### Phase 7: Tab view (2026-11-29)
+
+**Changed after the first try:** 7a first built a separate melody lane for a second RealGuitar (MIDI Guitar mode, channel per string, DAW channel filters). That wasn't the idea: the Tab view is **the same pattern presented as tablature**, like Riffer's piano roll / tablature switch. The melody lane was taken out again before it was committed (a copy of that work is not in the repo). There is one output and one RealGuitar, as before. 7b (techniques for the melody lane) is dropped with it.
+
+- **What it shows** (`model/TabLayout.*`, tested): each stroke on the strings it plays with the chord lane's chord there, using the phase 5 voicing (checked against RealGuitar):
+  - String 1–4: that string, the voicing's fret. Bass I / Bass II: the bass string and fret of the voicing (C: string 5 fret 3 and string 6 fret 3).
+  - Full, muted and slow strums: the whole chord in a column (from the Bass I string up), with the pick sign (down ⊓ / up V); muted strums as **x**, slow strums with **~**.
+  - Top strums: only the top 3–4 strings (the bass strings left out).
+  - "Semitones lower" slide strums: the chord's frets 1–3 lower.
+  - No chord at a stroke: its strings with a dot instead of a fret (a hint says the chord lane is empty).
+- **Tab view** (`ui/TabView.*`): the **Strokes ▾ / Tab** switch below the Key box (or **T**, where the host lets the key through). It shares the selection, zoom, scroll, chord lane, velocity lane, overview, properties bar, keys and right-click menu with the Strokes view. Click selects and plays a stroke, Ctrl/Shift add, drag a box, drag to move in time, Erase deletes. Drawing new strokes is in the Strokes view (a string in the tab isn't one fixed stroke: Bass I is on string 5 for C, string 6 for G).
+- **Played MIDI goes out on the strokes' channel** (found while testing 7a): chords and other MIDI played into the plugin's track are sent on the output channel (Ch).
+- **Demo:** `docs/test-patterns/Strum demo.mid` (G | D with bass, full, muted, top, slow and slide strums); `MyPatEdTests --write-strum-demo` writes it. `Chord names demo.mid` shows picking.
 
 ---
 

@@ -72,6 +72,39 @@ namespace
         return 0;
     }
 
+    // A 2-bar strum pattern with a chord lane (G | D), for the Tab view: Bass I, full down/up,
+    // muted, top strum, Bass II, slow strum, and a slide strum
+    int writeStrumDemo (const juce::File& file)
+    {
+        rgpe::Riff riff;
+        riff.name = "Strum demo";
+        riff.lengthTicks = 2 * riff.barLengthTicks();
+        riff.bpm = 100.0;
+        const int e8 = rgpe::ticksPerQuarter / 2;
+        const int bar1[] = { 9, 17, 18, 19, 8, 4, 5, 17 };          // Bass I, down, up, muted, Bass II, top down, top up, down
+        const int bar2[] = { 9, 17, 18, 17, 8, 21, 0, 15 };         // ..., slow down (2 eighths), slide strum 2 lower
+
+        for (int i = 0; i < 8; ++i)
+        {
+            riff.strokes.push_back ({ i * e8, e8, bar1[i], i % 4 == 0 ? 104 : 90, 1 });
+            if (bar2[i] != 0)
+                riff.strokes.push_back ({ (8 + i) * e8, bar2[i] == 21 ? 2 * e8 : e8, bar2[i], i % 4 == 0 ? 104 : 90, 1 });
+        }
+
+        riff.chords = { { 0, riff.barLengthTicks(), *rgpe::parseChord ("G") },
+                        { riff.barLengthTicks(), riff.barLengthTicks(), *rgpe::parseChord ("D") } };
+        riff.sortEvents();
+
+        if (! rgpe::writePattern (riff, file))
+        {
+            std::cout << "Couldn't write " << file.getFullPathName() << std::endl;
+            return 1;
+        }
+
+        std::cout << "Wrote " << file.getFullPathName() << std::endl;
+        return 0;
+    }
+
     // The check-sheet table (docs/VoicingCheck.md): what the plugin names for each stroke
     int printVoicings()
     {
@@ -99,6 +132,10 @@ int main (int argc, char* argv[])
     // MyPatEdTests --print-voicings
     if (argc == 2 && juce::String (argv[1]) == "--print-voicings")
         return printVoicings();
+
+    // MyPatEdTests --write-strum-demo <file.mid>
+    if (argc == 3 && juce::String (argv[1]) == "--write-strum-demo")
+        return writeStrumDemo (juce::File::getCurrentWorkingDirectory().getChildFile (juce::String::fromUTF8 (argv[2])));
 
     // MyPatEdTests --write-chord-demo <file.mid>
     if (argc == 3 && juce::String (argv[1]) == "--write-chord-demo")
