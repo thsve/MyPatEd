@@ -164,7 +164,7 @@ tests/                     juce::UnitTest console app (MyPatEdTests), registered
 | **4. Library** ✅ | Browser for Factory / User, filters, ReadMe info, audition, previous/next, favorites, save to the user folder | Any factory pattern is found, auditioned and loaded in a few clicks |
 | **5. Chords and note names** (built; host test and check sheet pending) | Chord lane, chord picker, Key/transpose, chord output, voicing model, note display, check sheet | Names match RealGuitar on the check sheet for Steel and Classic |
 | **6. Riffer extras** | Dice, humanize, swing, time stretch, drag MIDI to host, export, presets | — |
-| **7. (Optional) Melody/tab lane** | Solo-mode notes with a key-switch map you set up yourself | — |
+| **7. (Optional) Melody/tab lane** | Solo-mode notes with a key-switch map you set up yourself. Option: RealGuitar Classic's **MIDI Guitar mode** (Solo mode, Guitar button; manual p. 102) takes MIDI channels 1–6 as strings 1–6 with their own pitch bend, so the plugin could choose the exact string for each note (like Riffer's tablature) and bend or slide one string | — |
 | **8. Release** | HTML manual, `TESTING.md` host checklist | Host checks pass |
 
 ### Phase 2: playback (2026-11-28)
@@ -262,5 +262,6 @@ Split in two steps, so the grid can be tried in a host first.
 - **Classic** needs Pattern mode with **Track** pressed. The manual and the phase 8 user manual should say so.
 - **Steel String, Multi mode (2026-11-29):** the chord keys themselves sound unless Layout → **Strum** is **Silent** (Bass plays the root on every chord press, Chord strums it). This affects the chord lane, previews and chords on the track. With Silent only the strokes sound (confirmed). It goes in the user manual's RealGuitar setup section, and the chord lane's tooltip says it.
 - **Phase 2 host test (2026-11-28):** all 12 playback checks passed in Cubase and Unify 2, Steel String and Classic (see `TESTING.md`).
+- **MIDI channels in RealGuitar (2026-11-29):** the only channel-dependent feature in the RealGuitar 6 manual is MIDI Guitar mode (Classic, Solo mode): channels 1–6 = strings 1–6. Stroke Map patterns don't depend on the channel (tested), so the channels 2–4 in factory files have no effect. Useful for phase 7.
 - **Channels 2–4 in patterns (2026-11-26):** Steel String and Classic both play strokes on channels 1–4 (`docs/test-patterns/Channel test 1-4.mid`).
   **Decision for phase 2:** playback sends every stroke on the plugin's output channel, so RealGuitar can listen on one channel. The file's channels stay in the riff and are written back on save and export. Strokes that end up identical on one channel (same note, same time) are sent once, so no note-on/note-off pair gets mixed up.
