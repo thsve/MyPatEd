@@ -13,7 +13,8 @@ namespace rgpe
         // The chord lane is kept in pattern files as text events, which RealGuitar ignores:
         // "MyPatEd chord <symbol> <length in file ticks>"
         const juce::String chordTag { "MyPatEd chord " };
-        const juce::String positionTag { "MyPatEd chord position " };   // the pattern's chord position (1..5)
+        const juce::String positionTag { "MyPatEd chord position " };
+        const juce::String scaleTag { "MyPatEd key " };   // tonic and scale beyond what a key signature says   // the pattern's chord position (1..5)
 
         bool isPlaceholderName (const juce::String& s)
         {
@@ -87,6 +88,7 @@ namespace rgpe
         };
 
         bool gotSig = false, gotTempo = false;
+        int scaleKey = -1;   // from the plugin's own key text event
         int endOfTrack = 0;
         juce::String noteTrackName, anyName;
         std::vector<size_t> unmatched;   // indexes into riff.strokes
@@ -155,6 +157,7 @@ namespace rgpe
                         riff.hasKey = true;
                         riff.keySharpsOrFlats = juce::jlimit (-7, 7, m.getKeySignatureNumberOfSharpsOrFlats());
                         riff.keyIsMinor = ! m.isKeySignatureMajorKey();
+                        riff.setKeyIndex (keyIndexFromSignature (riff.keySharpsOrFlats, riff.keyIsMinor));
                     }
                 }
                 else if (m.isTextMetaEvent() && m.getMetaEventType() == 1
@@ -167,6 +170,11 @@ namespace rgpe
                         if (const auto chord = parseChord (parts[0]))
                             riff.chords.push_back ({ tick, juce::jmax (1, toTicks (parts[1].getDoubleValue())), *chord,
                                                      parts.size() >= 3 ? juce::jlimit (0, 4, parts[2].getIntValue()) : 0 });
+                }
+                else if (m.isTextMetaEvent() && m.getMetaEventType() == 1
+                         && m.getTextFromTextMetaEvent().startsWith (scaleTag))
+                {
+                    scaleKey = m.getTextFromTextMetaEvent().substring (scaleTag.length()).getIntValue();
                 }
                 else if (m.isTextMetaEvent() && m.getMetaEventType() == 1
                          && m.getTextFromTextMetaEvent().startsWith (positionTag))
@@ -248,6 +256,9 @@ namespace rgpe
         if (result.unmatchedNotes > 0)
             result.warnings.add (juce::String (result.unmatchedNotes) + " notes had no note-off; they last to the end.");
 
+        if (scaleKey >= 0)   // the plugin's own tonic and scale win over the key signature
+            riff.setKeyIndex (juce::jlimit (0, numKeys - 1, scaleKey));
+
         riff.sortEvents();
         result.ok = true;
         return result;
@@ -310,6 +321,9 @@ namespace rgpe
 
         if (riff.name.isNotEmpty())
             notes.addEvent (juce::MidiMessage::textMetaEvent (3, riff.name).withTimeStamp (0));
+
+        if (riff.hasKey && riff.keyScale >= 2)   // a key signature says only major or (natural) minor
+            notes.addEvent (juce::MidiMessage::textMetaEvent (1, scaleTag + juce::String (riff.keyIndex())).withTimeStamp (0));
 
         if (riff.chordPosition != 1)
             notes.addEvent (juce::MidiMessage::textMetaEvent (1, positionTag + juce::String (riff.chordPosition)).withTimeStamp (0));

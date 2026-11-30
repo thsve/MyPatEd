@@ -288,6 +288,94 @@ public:
             expectEquals (chordPositionName (4), juce::String ("IV"));
             expectEquals ((int) back.riff.strokes.size(), 1);
         }
+
+        beginTest ("Scale awareness: key chords, degrees, in key");
+        {
+            const int C = 0, Am = 12 + 9, Eb = 3, Fsm = 12 + 6, AmHarm = 24 + 9, AmMel = 36 + 9,
+                      Ddor = 48 + 2, Ephr = 60 + 4, Flyd = 72 + 5, Gmix = 84 + 7, Bloc = 96 + 11;
+            const auto names = [] (int key, bool flats)
+            {
+                juce::StringArray a;
+                for (const auto& c : keyChords (key))
+                    a.add (chordName (c, flats));
+                return a.joinIntoString (" ");
+            };
+            expectEquals (names (C, false), juce::String ("C Dm Em F G Am Bm7(b5) G7"));
+            expectEquals (names (Am, false), juce::String ("Am Bm7(b5) C Dm Em F G"));
+            expectEquals (names (AmHarm, false), juce::String ("Am Bdim7 Caug Dm E F G#dim7 E7"));
+            expectEquals (names (AmMel, false), juce::String ("Am Bm Caug D E F#m7(b5) G#m7(b5) E7"));
+            expectEquals (names (Ddor, false), juce::String ("Dm Em F G Am Bm7(b5) C"));
+            expectEquals (names (Ephr, false), juce::String ("Em F G Am Bm7(b5) C Dm"));
+            expectEquals (names (Flyd, false), juce::String ("F G Am Bm7(b5) C Dm Em"));
+            expectEquals (names (Gmix, false), juce::String ("G Am Bm7(b5) C Dm Em F"));
+            expectEquals (names (Bloc, false), juce::String ("Bm7(b5) C Dm Em F G Am"));
+            expectEquals (names (Eb, true), juce::String ("Eb Fm Gm Ab Bb Cm Dm7(b5) Bb7"));
+            expectEquals (names (Fsm, false), juce::String ("F#m G#m7(b5) A Bm C#m D E"));
+
+            expectEquals (chordDegree (chord ("C"), C), juce::String ("I"));
+            expectEquals (chordDegree (chord ("Am"), C), juce::String ("vi"));
+            expectEquals (chordDegree (chord ("G7"), C), juce::String ("V7"));
+            expectEquals (chordDegree (chord ("Dm7"), C), juce::String ("ii7"));
+            expectEquals (chordDegree (chord ("Bm7b5"), C), "vii" + juce::String::charToString ((juce::juce_wchar) 0x00f8));
+            expectEquals (chordDegree (chord ("Bb"), C), juce::String ("bVII"));
+            expectEquals (chordDegree (chord ("Fm"), C), juce::String ("iv"));
+            expectEquals (chordDegree (chord ("C/E"), C), juce::String ("I/E"));
+            expectEquals (chordDegree (chord ("Am"), Am), juce::String ("i"));
+            expectEquals (chordDegree (chord ("C"), Am), juce::String ("bIII"));
+            expectEquals (chordDegree (chord ("G"), Ddor), juce::String ("IV"));
+            expectEquals (chordDegree (chord ("E7"), AmHarm), juce::String ("V7"));
+            expectEquals (chordDegree (chord ("G#dim7"), AmHarm), "vii" + juce::String::charToString ((juce::juce_wchar) 0x00b0) + "7");
+            expectEquals (chordDegree (chord ("Gsus4"), C), juce::String ("Vsus4"));
+
+            for (int key = 0; key < numKeys; ++key)
+                for (const auto& c : keyChords (key))
+                    expect (chordInKey (c, key), chordName (c, false) + " in " + keyName (key));
+
+            expect (chordInKey (chord ("Cmaj7"), C));
+            expect (chordInKey (chord ("Dm7/C"), C));
+            expect (! chordInKey (chord ("Bb"), C));
+            expect (! chordInKey (chord ("D"), C));
+            expect (! chordInKey (chord ("C/F#"), C));
+            expect (! chordInKey (chord ("E7"), Am));
+            expect (chordInKey (chord ("E7"), AmHarm));
+            expect (! chordInKey (chord ("D"), Am));
+            expect (chordInKey (chord ("D"), Ddor + 7));   // A Dorian has F#
+
+            // Names and key signatures (modes take their parent major's)
+            expectEquals (keyName (Am), juce::String ("Am"));
+            expectEquals (keyName (AmHarm), juce::String ("Am harm"));
+            expectEquals (keyName (Ddor), juce::String ("D dor"));
+            expectEquals (keyFullName (Am), juce::String ("A natural minor"));
+            expectEquals (keyFullName (Gmix), juce::String ("G Mixolydian"));
+            int sf = 99;
+            bool minor = false;
+            keySignatureFromIndex (Ddor, sf, minor);
+            expect (sf == 0 && minor);
+            keySignatureFromIndex (12 * 7 + 5, sf, minor);   // F Mixolydian: Bb major's 2 flats
+            expect (sf == -2 && ! minor);
+            keySignatureFromIndex (AmHarm, sf, minor);
+            expect (sf == 0 && minor);
+
+            // Pattern files and the plugin state keep the scale; a scale change moves no chord
+            EditableRiff e;
+            e.riff.lengthTicks = 4 * ticksPerQuarter;
+            edit::setChord (e, 0, 4 * ticksPerQuarter, chord ("Dm7"));
+            edit::setKey (e, Ddor);
+            expectEquals (e.riff.keyIndex(), Ddor);
+            edit::setKey (e, Am);   // D -> A: down 5 (the shorter way)
+            expect (e.riff.chords[0].chord == chord ("Am7"));
+            edit::setKey (e, AmHarm);
+            expect (e.riff.chords[0].chord == chord ("Am7"));
+            edit::transposeChords (e, 2);
+            expectEquals (e.riff.keyIndex(), 24 + 11);   // B harmonic minor
+            expect (riffFromValueTree (riffToValueTree (e.riff)) == e.riff);
+            juce::MemoryOutputStream out;
+            expect (writePattern (e.riff, out));
+            juce::MemoryInputStream in (out.getData(), out.getDataSize(), false);
+            const auto back = readPattern (in);
+            expectEquals (back.riff.keyIndex(), 24 + 11);
+            expectEquals (back.riff.keySharpsOrFlats, 2);
+        }
     }
 };
 

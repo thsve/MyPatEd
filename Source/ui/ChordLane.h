@@ -12,7 +12,34 @@
 //  - Double-click a chord, or right-click: the chord picker (type a symbol like Am7/G, or pick
 //    root, type and bass), delete, copy to the next bar, transpose
 //  - Delete / Backspace deletes the selected chord
-// On the left: the key of the pattern (changing it transposes the chords) and transpose - / +.
+//  - Right-click anywhere: transpose all chords up / down a semitone
+// On the left: the key and scale of the pattern (a new tonic transposes the chords).
+// With a key, each chord shows its degree (I, vi, V7 ...); chords outside the key are amber,
+// and the chord picker offers the key's own chords.
+// A combo box look with its own menu: ComboBox ticks only its selected item, and this box shows
+// a short name ("Am harm") that is not an item, while the menu ticks the tonic and the scale.
+class MenuBox final : public juce::ComboBox
+{
+public:
+    std::function<juce::PopupMenu()> getMenu;
+    std::function<void (int result)> onResult;
+
+    void showPopup() override
+    {
+        auto menu = getMenu ? getMenu() : juce::PopupMenu();
+        menu.setLookAndFeel (&getLookAndFeel());
+        menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMinimumWidth (getWidth()),
+                            [safe = juce::Component::SafePointer<MenuBox> (this)] (int result)
+                            {
+                                if (safe == nullptr)
+                                    return;
+                                safe->hidePopup();
+                                if (result != 0 && safe->onResult)
+                                    safe->onResult (result);
+                            });
+    }
+};
+
 class ChordLane final : public juce::Component,
                         public juce::SettableTooltipClient
 {
@@ -31,6 +58,7 @@ public:
     void update();   // after the riff changed
 
     bool flats() const;   // name chords with flats (the key has flats)
+    int keyIndex() const; // 0..23 (see Chords.h), -1 = no key
 
 private:
     juce::Rectangle<float> laneArea() const;
@@ -41,12 +69,12 @@ private:
     void addChordAt (float x);
     void openPicker (int index);
     void showMenu (int index, float x);
+    juce::PopupMenu keyMenu() const;   // a submenu per tonic, the current tonic and scale ticked
 
     rgpe::EditContext& ctx;
     StrokeGrid& grid;
 
-    juce::ComboBox keyBox;
-    juce::TextButton downButton { "-" }, upButton { "+" };
+    MenuBox keyBox;
     bool updating = false;
 
     int selected = -1;

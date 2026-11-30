@@ -24,6 +24,8 @@ namespace rgpe
         const juce::Identifier hasKeyId    { "hasKey" };
         const juce::Identifier keyId       { "key" };
         const juce::Identifier minorId     { "minor" };
+        const juce::Identifier tonicId     { "tonic" };
+        const juce::Identifier scaleId     { "scale" };
         const juce::Identifier ppqId       { "sourcePpq" };
         const juce::Identifier loopStartId { "loopStart" };
         const juce::Identifier loopEndId   { "loopEnd" };
@@ -84,6 +86,8 @@ namespace rgpe
          .setProperty (hasKeyId, riff.hasKey, nullptr)
          .setProperty (keyId, riff.keySharpsOrFlats, nullptr)
          .setProperty (minorId, riff.keyIsMinor, nullptr)
+         .setProperty (tonicId, riff.keyTonic, nullptr)
+         .setProperty (scaleId, riff.keyScale, nullptr)
          .setProperty (ppqId, riff.sourcePpq, nullptr)
          .setProperty (loopStartId, riff.loopStart, nullptr)
          .setProperty (loopEndId, riff.loopEnd, nullptr)
@@ -142,6 +146,11 @@ namespace rgpe
         r.hasKey             = (bool) v.getProperty (hasKeyId, false);
         r.keySharpsOrFlats   = juce::jlimit (-7, 7, (int) v.getProperty (keyId, 0));
         r.keyIsMinor         = (bool) v.getProperty (minorId, false);
+        if (r.hasKey)   // older states have only the key signature
+            r.setKeyIndex (v.hasProperty (scaleId)
+                               ? juce::jlimit (0, numScales - 1, (int) v.getProperty (scaleId)) * 12
+                                     + ((int) v.getProperty (tonicId, 0) % 12 + 12) % 12
+                               : keyIndexFromSignature (r.keySharpsOrFlats, r.keyIsMinor));
         r.sourcePpq          = (int) v.getProperty (ppqId, 0);
         r.loopStart          = juce::jmax (0, (int) v.getProperty (loopStartId, 0));
         r.loopEnd            = juce::jmax (0, (int) v.getProperty (loopEndId, 0));
@@ -184,5 +193,17 @@ namespace rgpe
 
         r.sortEvents();
         return r;
+    }
+
+    void Riff::setKeyIndex (int k)
+    {
+        hasKey = k >= 0;
+        if (! hasKey)
+            return;
+
+        k = juce::jlimit (0, numKeys - 1, k);
+        keyTonic = k % 12;
+        keyScale = k / 12;
+        keySignatureFromIndex (k, keySharpsOrFlats, keyIsMinor);
     }
 }

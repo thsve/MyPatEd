@@ -284,6 +284,17 @@ RealGuitar's **Chord position** (I, II, III, IV) plays the chord higher up the n
 - **Sent as CC 111** on the strokes' channel, just before a chord and before a preview, only when it changes: I = 8, II = 32, III = 64, IV = 96 (RealGuitar: 0–15 I, 16–47 II, 48–79 III, 80–111 IV). RealGuitar needs **MIDI CC Automation** switched on in its Setup panel.
 - **Note names and the Tab view follow the position** (`guitarVoicing (chord, position)`). Position I is the checked voicing. II–IV are a search: the chord shape up the neck whose highest note lies in RealGuitar's range for that position (I E3–G#3, II G3–B3, III A#3–D4, IV C#4–F4), bass on string 6/5 preferred. Check sheet: `docs/VoicingCheck.md`, section Chord positions II–IV.
 
+### Phase 7d: scale awareness (2026-11-30)
+
+Uses the pattern's key (the Key box at the top of the chord lane, saved as the file's key signature). The strokes themselves can't follow a scale (RealGuitar picks each string from the chord), so this is about the chords:
+
+- **Key and scale** (changed after the first host test, at the user's request): the Key box at the top left of the chord lane has a submenu per tonic with 9 scales: major, natural / harmonic / melodic minor, Dorian, Phrygian, Lydian, Mixolydian, Locrian. It shows a short name (`C`, `Am`, `Am harm`, `D dor`); the status row shows the full one (**Key: A harmonic minor**), and the menu ticks the current tonic and scale. A new tonic transposes the chords as before; a new scale alone moves nothing. The transpose −/+ buttons moved to the chord lane's right-click menu ("Transpose all chords up / down a semitone") to make room.
+- **Stored as** `keyTonic` + `keyScale` in the riff (`keyIndex = scale × 12 + tonic`, so 0–23 are the old major / minor keys). The file's key signature stays (modes use their parent major's: D Dorian = no sharps); scales a key signature can't say are kept in a `MyPatEd key N` text event. Old patterns and plugin states load as before (major or natural minor).
+- **The scale's chords in the chord picker:** a row of buttons above the symbol field, one click sets the chord. The triad on each degree (a diminished one as m7b5, or dim7 when that is in the scale; augmented as aug), plus V7 when V is major and its seventh is in the scale. C major: C Dm Em F G Am Bm7b5 G7. A natural minor: Am Bm7b5 C Dm Em F G. A harmonic minor: Am Bdim7 Caug Dm E F G#dim7 E7. D Dorian: Dm Em F G Am Bm7b5 C. The tooltip shows the degree. No key: no row.
+- **Chord lane:** the degree after each name, dimmed (I, vi, V7, iiø, vii°7, bVII, I/E …). Degrees are numbered from the major scale on the tonic, as usual for modes and pop: in A natural minor C is bIII, G is bVII. Chords with a note outside the scale get an amber frame and degree (E7 is amber in A natural minor, not in A harmonic minor). Chromatic chords are spelled from their degree: bVII in C is Bb, not A#.
+- **Model** (`Chords.h`: `scaleSteps`, `keyChords`, `chordDegree`, `chordInKey`, `keyName`, `keyFullName`), unit-tested for all 108 keys. **Demo:** `docs/test-patterns/Key demo.mid` (C major: C | Am | F G7 | Bb); `MyPatEdTests --write-key-demo <file> [keyIndex]` writes it (e.g. 33 = A harmonic minor).
+- **Later, if needed:** keep the degrees when the key changes (C major → A minor), Dice for chord progressions.
+
 ---
 
 ## 8. Open questions

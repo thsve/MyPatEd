@@ -90,7 +90,8 @@ namespace rgpe
         void resizeChord (EditableRiff&, int index, int newLength);
         // Transposes every chord (and the key, if the pattern has one) by semitones
         void transposeChords (EditableRiff&, int semitones);
-        // Sets the key (0..11 major, 12..23 minor); the chords move with it when the pattern had a key
+        // Sets the key and scale (keyIndex = scale * 12 + tonic, see Chords.h); the chords move with
+        // the tonic when the pattern had a key (a scale change alone moves nothing)
         void setKey (EditableRiff&, int keyIndex);
 
         // Loop area for the own Play (0, 0 = whole pattern)

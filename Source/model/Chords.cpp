@@ -565,24 +565,165 @@ namespace rgpe
         return minor ? 12 + (majorRoot + 9) % 12 : majorRoot;
     }
 
+    //==========================================================================
+    juce::String scaleName (int scale)
+    {
+        static const char* const names[] = { "Major", "Natural minor", "Harmonic minor", "Melodic minor",
+                                             "Dorian", "Phrygian", "Lydian", "Mixolydian", "Locrian" };
+        return names[juce::jlimit (0, numScales - 1, scale)];
+    }
+
+    const std::array<int, 7>& scaleSteps (int scale)
+    {
+        static const std::array<int, 7> steps[] = {
+            { 0, 2, 4, 5, 7, 9, 11 },   // major
+            { 0, 2, 3, 5, 7, 8, 10 },   // natural minor
+            { 0, 2, 3, 5, 7, 8, 11 },   // harmonic minor
+            { 0, 2, 3, 5, 7, 9, 11 },   // melodic minor (ascending)
+            { 0, 2, 3, 5, 7, 9, 10 },   // Dorian
+            { 0, 1, 3, 5, 7, 8, 10 },   // Phrygian
+            { 0, 2, 4, 6, 7, 9, 11 },   // Lydian
+            { 0, 2, 4, 5, 7, 9, 10 },   // Mixolydian
+            { 0, 1, 3, 5, 6, 8, 10 },   // Locrian
+        };
+        return steps[juce::jlimit (0, numScales - 1, scale)];
+    }
+
+    namespace
+    {
+        int tonicOf (int keyIndex) noexcept { return juce::jlimit (0, numKeys - 1, keyIndex) % 12; }
+        int scaleOf (int keyIndex) noexcept { return juce::jlimit (0, numKeys - 1, keyIndex) / 12; }
+
+        // How far the scale's parent major lies below its tonic (A minor -> C major: 9)
+        int parentMajorOffset (int scale) noexcept
+        {
+            static const int offsets[] = { 0, 9, 9, 9, 2, 4, 5, 7, 11 };
+            return offsets[juce::jlimit (0, numScales - 1, scale)];
+        }
+
+        bool isMinorQuality (const ChordType& t)
+        {
+            const auto& iv = t.intervals;
+            const bool hasMinor3 = std::find (iv.begin(), iv.end(), 3) != iv.end();
+            const bool hasMajor3 = std::find (iv.begin(), iv.end(), 4) != iv.end();
+            return hasMinor3 && ! hasMajor3;
+        }
+
+        std::array<bool, 12> scaleSet (int keyIndex)
+        {
+            std::array<bool, 12> in {};
+            for (int step : scaleSteps (scaleOf (keyIndex)))
+                in[(size_t) ((tonicOf (keyIndex) + step) % 12)] = true;
+            return in;
+        }
+    }
+
     void keySignatureFromIndex (int keyIndex, int& sharpsOrFlats, bool& minor)
     {
-        keyIndex = juce::jlimit (0, 23, keyIndex);
-        minor = keyIndex >= 12;
-        const int majorRoot = minor ? (keyIndex - 12 + 3) % 12 : keyIndex;
-        sharpsOrFlats = majorSignature[majorRoot];
+        const int scale = scaleOf (keyIndex);
+        const int parent = (tonicOf (keyIndex) - parentMajorOffset (scale) + 12) % 12;
+        sharpsOrFlats = majorSignature[parent];
+        minor = scaleSteps (scale)[2] == 3;
     }
 
     juce::String keyName (int keyIndex)
     {
         static const char* const majors[] = { "C", "Db", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B" };
         static const char* const minors[] = { "Cm", "C#m", "Dm", "Ebm", "Em", "Fm", "F#m", "Gm", "G#m", "Am", "Bbm", "Bm" };
-        keyIndex = juce::jlimit (0, 23, keyIndex);
-        return keyIndex < 12 ? majors[keyIndex] : minors[keyIndex - 12];
+        static const char* const suffix[] = { "", "", " harm", " mel", " dor", " phr", " lyd", " mix", " loc" };
+        keyIndex = juce::jlimit (0, numKeys - 1, keyIndex);
+        const int tonic = tonicOf (keyIndex), scale = scaleOf (keyIndex);
+
+        if (scale == 0)
+            return majors[tonic];
+        if (scale <= 3)
+            return minors[tonic] + juce::String (suffix[scale]);   // "Am harm"
+
+        int sf = 0;
+        bool minor = false;
+        keySignatureFromIndex (keyIndex, sf, minor);
+        return pitchClassName (tonic, keyUsesFlats (sf)) + suffix[scale];   // "D dor"
+    }
+
+    juce::String keyFullName (int keyIndex)
+    {
+        keyIndex = juce::jlimit (0, numKeys - 1, keyIndex);
+        int sf = 0;
+        bool minor = false;
+        keySignatureFromIndex (keyIndex, sf, minor);
+        const int scale = scaleOf (keyIndex);
+        const auto name = scaleName (scale);
+        return pitchClassName (tonicOf (keyIndex), keyUsesFlats (sf)) + " " + (scale <= 3 ? name.toLowerCase() : name);
     }
 
     bool keyUsesFlats (int sharpsOrFlats) noexcept
     {
         return sharpsOrFlats < 0;
+    }
+
+    //==========================================================================
+    std::vector<Chord> keyChords (int keyIndex)
+    {
+        const int tonic = tonicOf (keyIndex);
+        const auto& steps = scaleSteps (scaleOf (keyIndex));
+        const auto in = scaleSet (keyIndex);
+        const int major = 0, minor = findChordType ("m"), halfDim = findChordType ("m7(b5)"),
+                  dim7 = findChordType ("dim7"), aug = findChordType ("aug"), dom7 = findChordType ("7");
+
+        std::vector<Chord> chords;
+        for (int d = 0; d < 7; ++d)
+        {
+            const int root = (tonic + steps[(size_t) d]) % 12;
+            const int third = (steps[(size_t) ((d + 2) % 7)] - steps[(size_t) d] + 12) % 12;
+            const int fifth = (steps[(size_t) ((d + 4) % 7)] - steps[(size_t) d] + 12) % 12;
+
+            int type = major;
+            if (third == 3 && fifth == 7)      type = minor;
+            else if (third == 3 && fifth == 6) type = in[(size_t) ((root + 9) % 12)] ? dim7 : halfDim;
+            else if (third == 4 && fifth == 8) type = aug;
+            chords.push_back ({ root, type, -1 });
+        }
+
+        // V7 when V is a major triad and its seventh is in the scale
+        const auto& five = chords[4];
+        if (five.type == major && in[(size_t) ((five.root + 10) % 12)])
+            chords.push_back ({ five.root, dom7, -1 });
+
+        return chords;
+    }
+
+    juce::String chordDegree (const Chord& c, int keyIndex)
+    {
+        const int interval = ((c.root - tonicOf (keyIndex)) % 12 + 12) % 12;
+
+        static const char* const numerals[] = { "I", "bII", "II", "bIII", "III", "IV", "#IV", "V", "bVI", "VI", "bVII", "VII" };
+        juce::String numeral = numerals[interval];
+
+        const auto& types = chordTypes();
+        const auto& type = types[(size_t) juce::jlimit (0, (int) types.size() - 1, c.type)];
+        const juce::String suffix (type.suffix);
+
+        if (isMinorQuality (type))
+            numeral = numeral.toLowerCase();
+
+        if (suffix == "dim7")         numeral << juce::String::charToString ((juce::juce_wchar) 0x00b0) << "7";
+        else if (suffix == "m7(b5)")  numeral << juce::String::charToString ((juce::juce_wchar) 0x00f8);
+        else if (suffix == "aug")     numeral << "+";
+        else if (suffix == "7" || suffix == "m7" || suffix == "9" || suffix == "m9") numeral << suffix.retainCharacters ("79");
+        else if (suffix == "maj7")    numeral << "maj7";
+        else if (suffix.startsWith ("sus") || suffix == "7sus4") numeral << suffix;
+
+        if (c.bass >= 0)
+            numeral << "/" << pitchClassName (c.bass, false);
+        return numeral;
+    }
+
+    bool chordInKey (const Chord& c, int keyIndex)
+    {
+        const auto in = scaleSet (keyIndex);
+        for (int pc : c.pitchClasses())
+            if (! in[(size_t) (((pc % 12) + 12) % 12)])
+                return false;
+        return c.bass < 0 || in[(size_t) (c.bass % 12)];
     }
 }

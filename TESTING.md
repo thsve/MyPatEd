@@ -291,3 +291,43 @@ Normal setup (one My RG Pattern Editor, one RealGuitar). First, in RealGuitar's 
 | 5 Save and load | OK | OK |
 | 6 Undo | OK | OK |
 | 7 Check sheet | OK | OK |
+
+## Phase 7d: scale awareness
+
+Normal setup. Transport stopped unless a step says otherwise.
+
+1. **Degrees:** load `docs/test-patterns/Key demo.mid`. The Key box shows C. The chord lane reads `C I`, `Am vi`, `F IV`, `G7 V7`, `Bb bVII`. Bb has an amber frame (outside C major), the others don't.
+2. **Key chords in the picker:** double-click the Am chord. A row above the symbol field: C Dm Em F G Am Bm7b5 G7, with Am lit. Hover a button: its degree (e.g. "ii in C"). Click Dm: the chord becomes Dm (`Dm ii` in the lane) and Play plays it.
+3. **Minor key:** set Key to Am. The chords are transposed from C to A (as before: A, F#m, D, E7, G), the degrees follow the new key: A, F#m and D are amber, because they don't fit A minor (keeping the degrees when the key changes is a possible later step). Open the picker: Am Bm7b5 C Dm Em E F G. Pick E: no amber frame (harmonic minor).
+4. **No key:** New pattern (Key shows "Key"): no degrees, no amber, and the picker has no key row.
+5. **Flat keys:** Key Eb: the picker row shows Eb Fm Gm Ab Bb Cm Dm7b5 Bb7.
+6. **Undo:** a chord set with a key button is one step in History.
+7. **Playback:** play the Key demo in Cubase/Unify: RealGuitar plays the chords as before (nothing changed in what's sent).
+
+**Result 2026-11-30:** all checks passed. Then changed at the user's request: a scale is picked with the key (phase 7e below).
+
+## Phase 7e: scales
+
+The Key box (top left of the chord lane) now has a submenu per tonic with 9 scales. The − / + buttons next to it moved to the chord lane's right-click menu.
+
+1. **Pick a scale:** load `docs/test-patterns/Key demo.mid`. Key box → **A** → **A natural minor**. The box shows `Am`, the status row (next to Bar) **Key: A natural minor**. Open the Key box again: A and A natural minor are ticked. The chords move from C to A (A, F#m, D, E7, G): A, F#m, D and E7 are amber, G reads `bVII`.
+2. **Picker in natural minor:** double-click a chord: the row reads Am Bm7b5 C Dm Em F G (no E, no E7).
+3. **Harmonic minor:** Key box → A → **A harmonic minor**: the box shows `Am harm`, the status row **Key: A harmonic minor**, no chord moves. E7 is no longer amber. The picker row: Am Bdim7 Caug Dm E F G#dim7 E7.
+4. **A mode:** Key box → D → **D Dorian**: the chords move up a fourth (A → D): `D I`, `Bm vi`, `G IV`, `A7 V7`, `C bVII`. D, Bm and A7 are amber (F# and C# aren't in D Dorian), G and C aren't. The status row shows **Key: D Dorian**. The picker row: Dm Em F G Am Bm7b5 C. Hover one of those chord buttons in the picker (e.g. **G**): its tooltip reads "IV in D Dorian".
+5. **Save and load:** Save As, load it again: the Key box shows `D dor`. Also after reopening the Cubase project. A factory pattern with a key signature still shows its key as before.
+6. **Transpose menu:** right-click the chord lane: "Transpose all chords up a semitone" moves every chord (and the key) up; "down" moves it back. Greyed out without chords.
+7. **Undo:** a key or scale change is one step in History.
+
+**Result 2026-11-30 (first try):** the status row kept showing one key, and the menu ticked only the tonic, not the scale. Fixed: the Key box has its own menu (ticks tonic and scale) and the status row repaints on every key change. Checks 1–7 to be run again.
+
+**Result 2026-11-30 (second try):** all checks passed. Check 4's tooltip step was unclear (which button to hover); the step now names the picker's chord buttons.
+
+| Check | Result |
+|---|---|
+| 1 Pick a scale | OK |
+| 2 Picker in natural minor | OK |
+| 3 Harmonic minor | OK |
+| 4 A mode (D Dorian) | OK |
+| 5 Save and load | OK |
+| 6 Transpose menu | OK |
+| 7 Undo | OK |

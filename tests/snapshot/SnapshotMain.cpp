@@ -2,6 +2,7 @@
 // MyPatEdSnapshot <out.png> [pattern.mid] [width height] [key ...]
 // Keys are pressed in the editor before the snapshot, e.g.  right  ctrl+a  shift+right  p  7
 // (names: left right up down del esc, or a single character; modifiers ctrl+ shift+ alt+)
+// key=N picks key N (scale * 12 + tonic) in the Key box menu, as a click would, and prints the ticks
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <iostream>
@@ -9,6 +10,7 @@
 #include "PluginProcessor.h"
 #include "ui/PatLookAndFeel.h"
 #include "ui/ToolsPanel.h"
+#include "ui/ChordLane.h"
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter();
 
@@ -43,6 +45,28 @@ int main (int argc, char* argv[])
         for (auto [name, flag] : { std::pair<const char*, int> { "ctrl+", juce::ModifierKeys::ctrlModifier },
                                    { "shift+", juce::ModifierKeys::shiftModifier }, { "alt+", juce::ModifierKeys::altModifier } })
             if (spec.contains (name)) { mods |= flag; spec = spec.replace (name, ""); }
+
+        if (spec.startsWith ("key="))
+        {
+            std::function<MenuBox* (juce::Component&)> find = [&find] (juce::Component& c) -> MenuBox*
+            {
+                if (auto* m = dynamic_cast<MenuBox*> (&c)) return m;
+                for (auto* child : c.getChildren())
+                    if (auto* m = find (*child)) return m;
+                return nullptr;
+            };
+
+            if (auto* box = find (*ed))
+            {
+                box->onResult (spec.fromFirstOccurrenceOf ("=", false, false).getIntValue() + 2);
+                const auto menu = box->getMenu();
+                for (juce::PopupMenu::MenuItemIterator it (menu, true); it.next();)
+                    if (it.getItem().isTicked)
+                        std::cout << "ticked: " << it.getItem().text << std::endl;
+                std::cout << "box: " << box->getText() << std::endl;
+            }
+            continue;
+        }
 
         int code = 0;
         if (spec == "left") code = juce::KeyPress::leftKey;

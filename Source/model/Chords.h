@@ -72,9 +72,29 @@ namespace rgpe
     struct StrokePitch { int pitch; int string; int fret; };
     std::optional<StrokePitch> strokePitch (int strokeNote, const GuitarVoicing&);
 
-    // ---- Keys: 0..11 major (C, Db, D, ...), 12..23 minor (Cm, C#m, ...)
-    int keyIndexFromSignature (int sharpsOrFlats, bool minor);
+    // ---- Keys and scales. keyIndex = scale * 12 + tonic (pitch class), so 0..11 are the major
+    // keys (C, Db, D, ...) and 12..23 the natural minor keys (Cm, C#m, ...) as in a MIDI key signature.
+    // Scales: 0 major, 1 natural minor, 2 harmonic minor, 3 melodic minor, 4 Dorian, 5 Phrygian,
+    // 6 Lydian, 7 Mixolydian, 8 Locrian.
+    inline constexpr int numScales = 9;
+    inline constexpr int numKeys = numScales * 12;
+    juce::String scaleName (int scale);                       // "Natural minor", "Dorian", ...
+    const std::array<int, 7>& scaleSteps (int scale);         // semitones above the tonic
+    int keyIndexFromSignature (int sharpsOrFlats, bool minor); // 0..23
+    // The key signature that spells the key (modes: their parent major's), minor = a minor third
     void keySignatureFromIndex (int keyIndex, int& sharpsOrFlats, bool& minor);
-    juce::String keyName (int keyIndex);
+    juce::String keyName (int keyIndex);       // short, for the Key box: "C", "Am", "Am harm", "D dor"
+    juce::String keyFullName (int keyIndex);   // "A natural minor", "D Dorian"
     bool keyUsesFlats (int sharpsOrFlats) noexcept;
+
+    // ---- Scale awareness
+    // The scale's own chords for the chord picker: the triad on each degree (a diminished one as
+    // m7(b5), or dim7 when that is in the scale; augmented as aug), plus V7 when V is major and
+    // its seventh is in the scale. C major: C Dm Em F G Am Bm7(b5) G7.
+    std::vector<Chord> keyChords (int keyIndex);
+    // The chord's degree, numbered from the major scale on the tonic: "I", "vi", "V7", "iiø",
+    // "bVII", "vii°7" ... (in A natural minor C is bIII, as usual for modes and pop)
+    juce::String chordDegree (const Chord&, int keyIndex);
+    // All its notes (and a slash bass) in the scale
+    bool chordInKey (const Chord&, int keyIndex);
 }

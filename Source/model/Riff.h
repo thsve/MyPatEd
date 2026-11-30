@@ -56,8 +56,10 @@ namespace rgpe
         int lengthTicks = 4 * ticksPerQuarter;   // one bar of 4/4
         double bpm = 120.0;                      // from the file; informational (playback follows the host)
         bool hasKey = false;
-        int keySharpsOrFlats = 0;                // -7..7
-        bool keyIsMinor = false;
+        int keySharpsOrFlats = 0;                // -7..7  } the key signature: follows keyTonic/keyScale
+        bool keyIsMinor = false;                 //        } (set them with setKeyIndex)
+        int keyTonic = 0;                        // pitch class
+        int keyScale = 0;                        // 0 major, 1 natural minor ... (see Chords.h)
         int sourcePpq = 0;                       // resolution of the file it came from (0 = new riff)
         int loopStart = 0, loopEnd = 0;          // loop area for the plugin's own Play (end <= start: the whole pattern)
         int chordPosition = 1;                   // RealGuitar chord position: 1..4 = I..IV (sent as CC 111)
@@ -65,6 +67,10 @@ namespace rgpe
         std::vector<Stroke> strokes;             // sorted by tick, then note
         std::vector<ControlEvent> controls;      // sorted by tick
         std::vector<ChordEvent> chords;          // chord lane, sorted by tick, not overlapping
+
+        // The key as Chords.h numbers it (scale * 12 + tonic), -1 = no key
+        int keyIndex() const noexcept { return hasKey ? keyScale * 12 + keyTonic : -1; }
+        void setKeyIndex (int keyIndex);   // < 0: no key
 
         // The chord at a tick (nullptr if none)
         const ChordEvent* chordAt (int tick) const noexcept;

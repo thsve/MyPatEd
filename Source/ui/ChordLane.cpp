@@ -12,13 +12,29 @@ namespace
     class ChordPicker final : public juce::Component
     {
     public:
-        ChordPicker (Chord initial, int initialPosition, bool flatNames,
+        ChordPicker (Chord initial, int initialPosition, bool flatNames, int keyIndex,
                      std::function<void (const Chord&, int)> changed,
                      std::function<void (const Chord&, int)> play,
                      std::function<void()> remove)
-            : chord (initial), position (initialPosition), flats (flatNames),
+            : chord (initial), position (initialPosition), flats (flatNames), key (keyIndex),
               onChanged (std::move (changed)), onPlay (std::move (play)), onDelete (std::move (remove))
         {
+            // The key's own chords, one click each
+            if (key >= 0)
+                for (const auto& c : keyChords (key))
+                {
+                    auto* b = keyButtons.add (std::make_unique<juce::TextButton> (chordName (c, flats).replace ("m7(b5)", "m7b5")));
+                    b->setTooltip (chordDegree (c, key) + " in " + keyFullName (key));
+                    b->setClickingTogglesState (false);
+                    b->onClick = [this, c]
+                    {
+                        chord = c;
+                        show();
+                        if (onChanged) onChanged (chord, position);
+                    };
+                    addAndMakeVisible (b);
+                }
+
             for (int p = 0; p <= 4; ++p)
                 positionBox.addItem (p == 0 ? juce::String ("Pattern pos.") : "Pos " + chordPositionName (p), p + 1);
             positionBox.setTooltip ("RealGuitar chord position for this chord (sent before it). Pattern pos. = the pattern's");
@@ -71,12 +87,20 @@ namespace
             addAndMakeVisible (deleteButton);
 
             show();
-            setSize (300, 104);
+            setSize (key >= 0 ? 340 : 300, key >= 0 ? 134 : 104);
         }
 
         void resized() override
         {
             auto r = getLocalBounds().reduced (6);
+            if (! keyButtons.isEmpty())
+            {
+                auto keyRow = r.removeFromTop (24);
+                const int w = keyRow.getWidth() / keyButtons.size();
+                for (auto* b : keyButtons)
+                    b->setBounds (keyRow.removeFromLeft (w).reduced (1, 0));
+                r.removeFromTop (6);
+            }
             symbol.setBounds (r.removeFromTop (24));
             r.removeFromTop (6);
             auto row = r.removeFromTop (24);
@@ -102,6 +126,10 @@ namespace
             symbol.setText (chordName (chord, flats), false);
             symbol.setColour (juce::TextEditor::textColourId, palette::text);
             positionBox.setSelectedId (position + 1, juce::dontSendNotification);
+
+            const auto chords = key >= 0 ? keyChords (key) : std::vector<Chord> {};
+            for (int i = 0; i < keyButtons.size(); ++i)
+                keyButtons[i]->setToggleState (chords[(size_t) i] == chord, juce::dontSendNotification);
         }
 
         void applyCombos()
@@ -139,6 +167,8 @@ namespace
         Chord chord;
         int position = 0;
         bool flats;
+        int key = -1;   // -1: no key, no key chords
+        juce::OwnedArray<juce::TextButton> keyButtons;
         bool updating = false;
         std::function<void (const Chord&, int)> onChanged, onPlay;
         std::function<void()> onDelete;
@@ -156,27 +186,45 @@ ChordLane::ChordLane (EditContext& c, StrokeGrid& g) : ctx (c), grid (g)
     setTooltip ("Chords sent to RealGuitar while the pattern plays. Double-click to add, double-click a chord to edit. "
                 "RealGuitar Steel String in Multi mode: set Layout > Strum to Silent, so the chord keys don't sound themselves");
 
-    keyBox.addItem ("Key", 1);   // no key yet
-    for (int k = 0; k < 24; ++k)
-        keyBox.addItem (keyName (k), k + 2);
-    keyBox.setTooltip ("Key of the pattern. Changing it transposes the chords (patterns themselves are chord-free)");
-    keyBox.onChange = [this]
+    keyBox.getMenu = [this] { return keyMenu(); };
+    keyBox.onResult = [this] (int id)
     {
-        if (updating || keyBox.getSelectedId() < 2)
-            return;
-        const int k = keyBox.getSelectedId() - 2;
-        ctx.apply ("Key", [k] (EditableRiff& e) { edit::setKey (e, k); });
+        const int k = id - 2;
+        if (k >= 0 && k != ctx.working.riff.keyIndex())
+            ctx.apply ("Key", [k] (EditableRiff& e) { edit::setKey (e, k); });
     };
+    keyBox.setTooltip ("Key and scale of the pattern: pick the tonic, then the scale (major, minor, modes). "
+                       "Changing the tonic transposes the chords. The chord picker offers the scale's chords");
     addAndMakeVisible (keyBox);
 
-    downButton.setTooltip ("Transpose all chords down a semitone");
-    upButton.setTooltip ("Transpose all chords up a semitone");
-    downButton.onClick = [this] { ctx.apply ("Transpose", [] (EditableRiff& e) { edit::transposeChords (e, -1); }); };
-    upButton.onClick   = [this] { ctx.apply ("Transpose", [] (EditableRiff& e) { edit::transposeChords (e, 1); }); };
-    addAndMakeVisible (downButton);
-    addAndMakeVisible (upButton);
 
     update();
+}
+
+juce::PopupMenu ChordLane::keyMenu() const
+{
+    // Tonic first, then the scale. Item ids: keyIndex + 2
+    const int current = ctx.working.riff.keyIndex();
+    juce::PopupMenu menu;
+    static const char* const tonics[] = { "C", "C#/Db", "D", "D#/Eb", "E", "F", "F#/Gb", "G", "G#/Ab", "A", "A#/Bb", "B" };
+    for (int t = 0; t < 12; ++t)
+    {
+        juce::PopupMenu scales;
+        for (int s = 0; s < numScales; ++s)
+        {
+            if (s == 2 || s == 4)
+                scales.addSeparator();
+            const int k = s * 12 + t;
+            scales.addItem (k + 2, keyFullName (k), true, k == current);
+        }
+        menu.addSubMenu (tonics[t], scales, true, nullptr, current >= 0 && current % 12 == t);
+    }
+    return menu;
+}
+
+int ChordLane::keyIndex() const
+{
+    return ctx.working.riff.keyIndex();
 }
 
 bool ChordLane::flats() const
@@ -189,7 +237,13 @@ void ChordLane::update()
 {
     const juce::ScopedValueSetter<bool> guard (updating, true);
     const auto& r = ctx.working.riff;
-    keyBox.setSelectedId (r.hasKey ? keyIndexFromSignature (r.keySharpsOrFlats, r.keyIsMinor) + 2 : 1, juce::dontSendNotification);
+    if (r.hasKey)   // the short name ("Am", "D dor"); the menu holds the full names
+    {
+        keyBox.setText (keyName (r.keyIndex()), juce::dontSendNotification);
+        keyBox.setTooltip (keyFullName (r.keyIndex()) + ". Click to change the tonic or the scale; a new tonic transposes the chords");
+    }
+    else
+        keyBox.setText ("Key", juce::dontSendNotification);
 
     if (selected >= (int) r.chords.size())
         selected = -1;
@@ -239,21 +293,43 @@ void ChordLane::paint (juce::Graphics& g)
 
     const auto& riff = ctx.working.riff;
     const bool fl = flats();
+    const int key = keyIndex();
+    const juce::Colour outOfKey { 0xfff59e0b };   // amber: a chord outside the key
 
     for (size_t i = 0; i < riff.chords.size(); ++i)
     {
-        const auto r = chordRect (riff.chords[i]);
+        const auto& c = riff.chords[i];
+        const auto r = chordRect (c);
         const bool sel = (int) i == selected;
+        const bool inKey = key < 0 || chordInKey (c.chord, key);
+
         g.setColour (sel ? palette::accent.withAlpha (0.35f) : palette::panelLight);
         g.fillRoundedRectangle (r, 3.0f);
-        g.setColour (sel ? palette::accent : palette::outline.brighter (0.3f));
-        g.drawRoundedRectangle (r, 3.0f, sel ? 1.5f : 1.0f);
+        g.setColour (sel ? palette::accent : inKey ? palette::outline.brighter (0.3f) : outOfKey.withAlpha (0.8f));
+        g.drawRoundedRectangle (r, 3.0f, sel || ! inKey ? 1.5f : 1.0f);
+
+        auto text = r.reduced (6.0f, 0.0f);
+        const juce::Font nameFont (juce::FontOptions (12.5f, juce::Font::bold));
+        // With a key, chromatic chords are spelled from their degree: bVII in C is Bb, not A#
+        const auto degree = key >= 0 ? chordDegree (c.chord, key) : juce::String();
+        auto name = chordName (c.chord, inKey ? fl : degree.startsWithChar ('b') ? true : degree.startsWithChar ('#') ? false : fl);
+        if (c.position > 0)
+            name << "  (" << chordPositionName (c.position) << ")";   // its own position
         g.setColour (palette::text);
-        g.setFont (juce::FontOptions (12.5f, juce::Font::bold));
-        auto name = chordName (riff.chords[i].chord, fl);
-        if (riff.chords[i].position > 0)
-            name << "  (" << chordPositionName (riff.chords[i].position) << ")";   // its own position
-        g.drawText (name, r.reduced (6.0f, 0.0f), juce::Justification::centredLeft, true);
+        g.setFont (nameFont);
+        g.drawText (name, text, juce::Justification::centredLeft, true);
+
+        if (key >= 0)   // the degree after the name, where it fits
+        {
+            const float nameWidth = juce::GlyphArrangement::getStringWidth (nameFont, name);
+            auto degreeArea = text.withTrimmedLeft (nameWidth + 6.0f);
+            if (degreeArea.getWidth() > 14.0f)
+            {
+                g.setColour (inKey ? palette::textDim : outOfKey);
+                g.setFont (juce::FontOptions (11.5f));
+                g.drawText (degree, degreeArea, juce::Justification::centredLeft, true);
+            }
+        }
     }
 
     if (riff.chords.empty())
@@ -268,8 +344,6 @@ void ChordLane::paint (juce::Graphics& g)
 void ChordLane::resized()
 {
     auto r = getLocalBounds().withWidth (StrokeGrid::labelWidth - 4).reduced (0, 1);
-    upButton.setBounds (r.removeFromRight (20));
-    downButton.setBounds (r.removeFromRight (20));
     keyBox.setBounds (r.withTrimmedRight (2));
 }
 
@@ -295,11 +369,8 @@ void ChordLane::addChordAt (float x)
         chord = c.chord;   // start from the chord before it
     }
 
-    if (riff.chords.empty() && riff.hasKey)   // or the key's tonic
-    {
-        const int k = keyIndexFromSignature (riff.keySharpsOrFlats, riff.keyIsMinor);
-        chord = { k % 12, k >= 12 ? findChordType ("m") : 0, -1 };
-    }
+    if (riff.chords.empty() && riff.hasKey)   // or the chord on the key's tonic
+        chord = keyChords (riff.keyIndex()).front();
 
     int index = -1;
     ctx.apply ("Add chord", [&] (EditableRiff& e) { index = edit::setChord (e, t, juce::jmax (beat, end - t), chord); });
@@ -316,7 +387,7 @@ void ChordLane::openPicker (int index)
     const int tick = event.tick;
 
     auto picker = std::make_unique<ChordPicker> (
-        event.chord, event.position, flats(),
+        event.chord, event.position, flats(), keyIndex(),
         [this, tick] (const Chord& c, int position)
         {
             for (size_t i = 0; i < ctx.working.riff.chords.size(); ++i)
@@ -371,6 +442,11 @@ void ChordLane::showMenu (int index, float x)
         m.addItem (6, "Add a chord here");
     }
 
+    const bool any = ! ctx.working.riff.chords.empty();
+    m.addSeparator();
+    m.addItem (7, "Transpose all chords up a semitone", any);
+    m.addItem (8, "Transpose all chords down a semitone", any);
+
     m.showMenuAsync (juce::PopupMenu::Options().withMousePosition(), [this, index, x, safe = juce::Component::SafePointer (this)] (int id)
     {
         if (safe == nullptr || id == 0)
@@ -380,6 +456,13 @@ void ChordLane::showMenu (int index, float x)
         if (id == 6)
         {
             addChordAt (x);
+            return;
+        }
+
+        if (id == 7 || id == 8)
+        {
+            const int d = id == 7 ? 1 : -1;
+            ctx.apply ("Transpose", [d] (EditableRiff& e) { edit::transposeChords (e, d); });
             return;
         }
 

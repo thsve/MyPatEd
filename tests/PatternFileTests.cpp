@@ -76,9 +76,7 @@ namespace
         r.timeSigDenominator = 4;
         r.lengthTicks = 2 * r.barLengthTicks();
         r.bpm = 96.0;
-        r.hasKey = true;
-        r.keySharpsOrFlats = -2;
-        r.keyIsMinor = true;
+        r.setKeyIndex (12 + 7);   // G minor: 2 flats
         r.sourcePpq = 480;
 
         const int q = ticksPerQuarter;

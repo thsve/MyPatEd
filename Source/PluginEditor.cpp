@@ -264,6 +264,7 @@ void MyPatEdAudioProcessorEditor::riffOrSelectionChanged()
     grid.riffChanged();
     tabView.repaint();
     chordLane.update();
+    repaint (statusArea);   // the key and scale in the status row
     velocityLane.repaint();
     overview.repaint();
     properties.update();
@@ -873,6 +874,11 @@ void MyPatEdAudioProcessorEditor::paintStatus (juce::Graphics& g, juce::Rectangl
     const juce::String pos = (bpm > 0.0 ? juce::String (bpm, 1) + " BPM" : juce::String ("-- BPM"))
                            + "    Bar " + juce::String (bar) + "." + juce::String (beat) + " / " + juce::String (riff.numBars());
     g.drawText (pos, r.removeFromLeft (190), juce::Justification::centredLeft, false);
+
+    // The key and scale in full ("A natural minor"); the Key box has only room for "Am"
+    g.setColour (riff.hasKey ? palette::text : palette::textDim);
+    g.drawText ("Key: " + (riff.hasKey ? keyFullName (riff.keyIndex()) : juce::String ("none")),
+                r.removeFromLeft (190), juce::Justification::centredLeft, true);
 
     const auto held = player.getHeldChord();
     juce::StringArray names;

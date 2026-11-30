@@ -72,6 +72,38 @@ namespace
         return 0;
     }
 
+    // A 4-bar strum pattern in C major for scale awareness: C | Am | F G7 | Bb (Bb is outside the key)
+    int writeKeyDemo (const juce::File& file, int keyIndex = 0)
+    {
+        rgpe::Riff riff;
+        riff.name = "Key demo";
+        riff.lengthTicks = 4 * riff.barLengthTicks();
+        riff.bpm = 100.0;
+        riff.setKeyIndex (keyIndex);   // C major by default
+        const int e8 = rgpe::ticksPerQuarter / 2;
+        const int order[] = { 9, 17, 17, 18, 8, 17, 18, 17 };   // Bass I, full down/up, Bass II
+
+        for (int bar = 0; bar < 4; ++bar)
+            for (int i = 0; i < 8; ++i)
+                riff.strokes.push_back ({ (bar * 8 + i) * e8, e8, order[i], i == 0 || i == 4 ? 104 : 88, 1 });
+
+        const int bar = riff.barLengthTicks();
+        riff.chords = { { 0, bar, *rgpe::parseChord ("C") },
+                        { bar, bar, *rgpe::parseChord ("Am") },
+                        { 2 * bar, bar / 2, *rgpe::parseChord ("F") },
+                        { 2 * bar + bar / 2, bar / 2, *rgpe::parseChord ("G7") },
+                        { 3 * bar, bar, *rgpe::parseChord ("Bb") } };
+
+        if (! rgpe::writePattern (riff, file))
+        {
+            std::cout << "Couldn't write " << file.getFullPathName() << std::endl;
+            return 1;
+        }
+
+        std::cout << "Wrote " << file.getFullPathName() << std::endl;
+        return 0;
+    }
+
     // A 2-bar strum pattern with a chord lane (G | D), for the Tab view: Bass I, full down/up,
     // muted, top strum, Bass II, slow strum, and a slide strum
     int writeStrumDemo (const juce::File& file)
@@ -137,6 +169,11 @@ int main (int argc, char* argv[])
     // MyPatEdTests --write-strum-demo <file.mid>
     if (argc == 3 && juce::String (argv[1]) == "--write-strum-demo")
         return writeStrumDemo (juce::File::getCurrentWorkingDirectory().getChildFile (juce::String::fromUTF8 (argv[2])));
+
+    // MyPatEdTests --write-key-demo <file.mid> [keyIndex: scale * 12 + tonic]
+    if ((argc == 3 || argc == 4) && juce::String (argv[1]) == "--write-key-demo")
+        return writeKeyDemo (juce::File::getCurrentWorkingDirectory().getChildFile (juce::String::fromUTF8 (argv[2])),
+                             argc == 4 ? juce::String (argv[3]).getIntValue() : 0);
 
     // MyPatEdTests --write-chord-demo <file.mid>
     if (argc == 3 && juce::String (argv[1]) == "--write-chord-demo")

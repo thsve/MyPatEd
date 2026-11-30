@@ -543,32 +543,22 @@ namespace rgpe
             }
 
             if (e.riff.hasKey)
-            {
-                const int k = keyIndexFromSignature (e.riff.keySharpsOrFlats, e.riff.keyIsMinor);
-                keySignatureFromIndex ((k >= 12 ? 12 : 0) + shift (k % 12), e.riff.keySharpsOrFlats, e.riff.keyIsMinor);
-            }
+                e.riff.setKeyIndex (e.riff.keyScale * 12 + shift (e.riff.keyTonic));
         }
 
         void setKey (EditableRiff& e, int keyIndex)
         {
-            keyIndex = juce::jlimit (0, 23, keyIndex);
+            keyIndex = juce::jlimit (0, numKeys - 1, keyIndex);
 
             if (e.riff.hasKey)
             {
-                const int oldRoot = keyIndexFromSignature (e.riff.keySharpsOrFlats, e.riff.keyIsMinor) % 12;
-                int interval = ((keyIndex % 12 - oldRoot) % 12 + 12) % 12;
+                int interval = ((keyIndex % 12 - e.riff.keyTonic) % 12 + 12) % 12;
                 if (interval > 6)
                     interval -= 12;   // the shorter way
-
-                const auto keep = e.riff.keySharpsOrFlats;
-                const auto keepMinor = e.riff.keyIsMinor;
                 transposeChords (e, interval);
-                e.riff.keySharpsOrFlats = keep;
-                e.riff.keyIsMinor = keepMinor;
             }
 
-            e.riff.hasKey = true;
-            keySignatureFromIndex (keyIndex, e.riff.keySharpsOrFlats, e.riff.keyIsMinor);
+            e.riff.setKeyIndex (keyIndex);
         }
 
         void setLoopArea (EditableRiff& e, int start, int end)
