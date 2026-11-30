@@ -2,12 +2,13 @@
 // MyPatEdSnapshot <out.png> [pattern.mid] [width height] [key ...]
 // Keys are pressed in the editor before the snapshot, e.g.  right  ctrl+a  shift+right  p  7
 // (names: left right up down del esc, or a single character; modifiers ctrl+ shift+ alt+)
-// key=N picks key N (scale * 12 + tonic) in the Key box menu, as a click would, and prints the ticks
+// strings runs "Convert all strums to strings"; key=N picks key N (scale * 12 + tonic) in the Key box menu, as a click would, and prints the ticks
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <iostream>
 
 #include "PluginProcessor.h"
+#include "PluginEditor.h"
 #include "ui/PatLookAndFeel.h"
 #include "ui/ToolsPanel.h"
 #include "ui/ChordLane.h"
@@ -45,6 +46,13 @@ int main (int argc, char* argv[])
         for (auto [name, flag] : { std::pair<const char*, int> { "ctrl+", juce::ModifierKeys::ctrlModifier },
                                    { "shift+", juce::ModifierKeys::shiftModifier }, { "alt+", juce::ModifierKeys::altModifier } })
             if (spec.contains (name)) { mods |= flag; spec = spec.replace (name, ""); }
+
+        if (spec == "strings")
+        {
+            if (auto* pe = dynamic_cast<MyPatEdAudioProcessorEditor*> (ed.get()))
+                pe->perform (MyPatEdAudioProcessorEditor::Command::strumsToStrings);
+            continue;
+        }
 
         if (spec.startsWith ("key="))
         {

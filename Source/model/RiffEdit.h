@@ -78,6 +78,16 @@ namespace rgpe
         void deoverlap (EditableRiff&);                    // trims strokes that overlap the next on their row
         void roundVelocities (EditableRiff&, int step);    // selected strokes, to the nearest step (5, 10)
 
+        // Strums to strings: each selected Full, Slow or Top strum (all of them when nothing is
+        // selected) becomes one stroke per string it plays with the chord lane's chord there, as the
+        // Tab view shows it: strings 1-4 on String 1-4, the bass string on Bass I, the string between
+        // on Bass II when the chord's Bass II is that string. Down strums go low to high, up strums
+        // high to low, each string a little later (strumSpread, slowStrumSpread ticks); all end with
+        // the strum. Muted and slide strums, and strums without a chord, stay as they are.
+        inline constexpr int strumSpread = 20, slowStrumSpread = 80;   // ticks per string (1920 per quarter)
+        struct StringsResult { int converted = 0, withoutChord = 0; };
+        StringsResult strumsToStrings (EditableRiff&);
+
         // ---- Pattern
         void setBars (EditableRiff&, int bars);                         // drops strokes past the end
         void setTimeSignature (EditableRiff&, int numerator, int denominator);   // keeps the number of bars

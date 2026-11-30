@@ -478,6 +478,23 @@ void MyPatEdAudioProcessorEditor::perform (Command c)
                 ctx.apply ("Loop area", [g] (EditableRiff& e) { edit::loopAreaFromSelection (e, g); });
             break;
         case Command::clearLoop: ctx.apply ("Clear loop area", [] (EditableRiff& e) { edit::setLoopArea (e, 0, 0); }); break;
+        case Command::strumsToStrings:
+        {
+            edit::StringsResult r;
+            ctx.apply ("Strums to strings", [&r] (EditableRiff& e) { r = edit::strumsToStrings (e); });
+            juce::String msg = r.converted == 1 ? juce::String ("1 strum converted to strings.")
+                                                : juce::String (r.converted) + " strums converted to strings.";
+            if (r.withoutChord > 0)
+                msg << " " << r.withoutChord << (r.withoutChord == 1 ? " strum has" : " strums have")
+                    << " no chord in the chord lane and stayed as it was.";
+            if (r.withoutChord > 0)   // the message shows only with nothing selected
+            {
+                ctx.working.selectAll (false);
+                ctx.selectionChanged();
+            }
+            properties.setMessage (msg, r.converted == 0);
+            break;
+        }
     }
 }
 
@@ -509,6 +526,7 @@ void MyPatEdAudioProcessorEditor::showContextMenu()
     m.addItem ((int) C::roundVelocity10, "Round velocity to 10", sel);
     m.addItem ((int) C::quantizeStarts, "Quantize note on\tQ", sel);
     m.addItem ((int) C::quantizeEnds, "Quantize note off\tAlt+Q", sel);
+    m.addItem ((int) C::strumsToStrings, sel ? "Convert selected strums to strings" : "Convert all strums to strings", any);
     m.addSeparator();
     m.addItem ((int) C::loopFromSelection, "Loop area from selection\tP", sel);
     m.addItem ((int) C::clearLoop, "Clear loop area", w.riff.hasLoopArea());

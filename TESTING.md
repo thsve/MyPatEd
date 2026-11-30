@@ -331,3 +331,25 @@ The Key box (top left of the chord lane) now has a submenu per tonic with 9 scal
 | 5 Save and load | OK |
 | 6 Transpose menu | OK |
 | 7 Undo | OK |
+
+## Phase 7f: strums to strings
+
+Normal setup. Load `docs/test-patterns/Strum demo.mid` (G | D).
+
+1. **All strums:** nothing selected, right-click the grid → **Convert all strums to strings**. The full, top and slow strums become String 1–4 and Bass strokes, staggered like a strum (down: Bass I first, up: String 1 first). The muted strum stays a strum, and so does the slide strum (show it with More rows). The new strokes are selected. Play: it sounds like before, string by string (the slow strum more spread).
+2. **The strings match the Tab view:** before converting, look at the G full strum in the Tab view: all six strings, 3-2-0-0-0-3 from string 6 up. After converting, the same frets one stroke per string, except string 5: G's Bass II is on string 4, so string 5 has no stroke to go to. An E chord keeps all six (Bass II = B on string 5).
+3. **Selection only:** Ctrl+Z, select one strum, right-click → **Convert selected strums to strings**: only that one changes.
+4. **No chord:** New pattern, draw a Full ↓ strum, convert: the strum stays, the selection is cleared, and the message under the grid says it has no chord.
+5. **Chord position:** add a chord, set Pos III, convert a full strum: the note names on the new strokes are those of position III.
+6. **Undo:** one Ctrl+Z brings the strums back.
+
+**Result 2026-11-30:** all checks passed in Cubase and Unify 2.
+
+| Check | Result |
+|---|---|
+| 1 All strums | OK |
+| 2 Strings match the Tab view | OK |
+| 3 Selection only | OK |
+| 4 No chord | OK |
+| 5 Chord position | OK |
+| 6 Undo | OK |

@@ -376,6 +376,85 @@ public:
             expectEquals (back.riff.keyIndex(), 24 + 11);
             expectEquals (back.riff.keySharpsOrFlats, 2);
         }
+
+        beginTest ("Strums to strings: one stroke per string, as the Tab view shows it");
+        {
+            const auto make = [this] (const char* chordSymbol, std::vector<Stroke> strokes)
+            {
+                EditableRiff e;
+                e.riff.lengthTicks = 4 * ticksPerQuarter;
+                e.riff.strokes = std::move (strokes);
+                e.selected.assign (e.riff.strokes.size(), 0);
+                if (chordSymbol != nullptr)
+                    edit::setChord (e, 0, 4 * ticksPerQuarter, chord (chordSymbol));
+                return e;
+            };
+            const auto notesAndTicks = [] (const EditableRiff& e)
+            {
+                juce::StringArray a;
+                for (const auto& s : e.riff.strokes)
+                    a.add (juce::String (s.note) + "@" + juce::String (s.tick));
+                return a.joinIntoString (" ");
+            };
+
+            // C (x32010) full down: Bass I (string 5), String 4, 3, 2, 1; no Bass II (string 6 isn't played)
+            auto e = make ("C", { { 0, 960, 17, 90, 1 } });
+            auto r = edit::strumsToStrings (e);
+            expectEquals (r.converted, 1);
+            expectEquals (notesAndTicks (e), juce::String ("9@0 10@20 11@40 12@60 13@80"));
+            for (const auto& s : e.riff.strokes)
+                expect (s.end() == 960 && s.velocity == 90 && s.channel == 1);
+            expectEquals (e.numSelected(), 5);
+
+            // Up: high string first
+            e = make ("C", { { 0, 960, 18, 90, 1 } });
+            edit::strumsToStrings (e);
+            expectEquals (notesAndTicks (e), juce::String ("13@0 12@20 11@40 10@60 9@80"));
+
+            // E (022100): Bass I on 6, Bass II = B on string 5, then String 4..1
+            e = make ("E", { { 0, 960, 17, 100, 1 } });
+            edit::strumsToStrings (e);
+            expectEquals (notesAndTicks (e), juce::String ("9@0 8@20 10@40 11@60 12@80 13@100"));
+
+            // G (320003): Bass II is on string 4, so string 5 can't be shown: Bass I + String 4..1
+            e = make ("G", { { 0, 960, 17, 100, 1 } });
+            edit::strumsToStrings (e);
+            expectEquals (notesAndTicks (e), juce::String ("9@0 10@20 11@40 12@60 13@80"));
+
+            // Top down: String 4..1 only; slow: wider spread
+            e = make ("C", { { 0, 960, 4, 100, 1 } });
+            edit::strumsToStrings (e);
+            expectEquals (notesAndTicks (e), juce::String ("10@0 11@20 12@40 13@60"));
+            e = make ("C", { { 0, 960, 21, 100, 1 } });
+            edit::strumsToStrings (e);
+            expectEquals (notesAndTicks (e), juce::String ("9@0 10@80 11@160 12@240 13@320"));
+
+            // A short strum: the spread shrinks so every string still starts before the end
+            e = make ("C", { { 0, 50, 17, 100, 1 } });
+            edit::strumsToStrings (e);
+            for (const auto& s : e.riff.strokes)
+                expect (s.length >= 1 && s.end() == 50);
+
+            // Left alone: muted, slide and string strokes; strums without a chord are counted
+            e = make ("C", { { 0, 480, 19, 100, 1 }, { 480, 480, 16, 100, 1 }, { 960, 480, 13, 100, 1 } });
+            r = edit::strumsToStrings (e);
+            expectEquals (r.converted, 0);
+            expectEquals ((int) e.riff.strokes.size(), 3);
+            e = make (nullptr, { { 0, 480, 17, 100, 1 } });
+            r = edit::strumsToStrings (e);
+            expect (r.converted == 0 && r.withoutChord == 1 && e.riff.strokes.size() == 1);
+
+            // Only the selection when there is one; chord position followed (E pos III: x76457, bass on 5)
+            e = make ("C", { { 0, 480, 17, 100, 1 }, { 960, 480, 17, 100, 1 } });
+            e.selected = { 0, 1 };
+            r = edit::strumsToStrings (e);
+            expectEquals (r.converted, 1);
+            expectEquals (notesAndTicks (e), juce::String ("17@0 9@960 10@980 11@1000 12@1020 13@1040"));
+            e = make ("E", { { 0, 960, 17, 100, 1 } });
+            e.riff.chordPosition = 3;
+            edit::strumsToStrings (e);
+            expectEquals (notesAndTicks (e), juce::String ("9@0 10@20 11@40 12@60 13@80"));
+        }
     }
 };
 
