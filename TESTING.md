@@ -381,3 +381,21 @@ Normal setup, RealGuitar Classic.
 | 5 Bank in the picker | OK |
 | 6 Edits in RealGuitar | OK |
 | 7 Undo | OK |
+
+## Phase 8: release checklist
+
+Run once on the release build before calling a version done. Steps 1–2 are Claude's, the rest in Cubase and Unify 2.
+
+1. `cmake --build --preset release`, `ctest --preset release`: unit tests, pluginval and the pluginval stress run pass.
+2. The manual's screenshots are up to date (snapshot tool) and `docs/MyPatEd-Manual.html` describes what's built.
+3. Install `build\MyPatEd_artefacts\Release\VST3\My RG Pattern Editor.vst3` in `C:\Program Files\Common Files\VST3\` (replace the old one). The DAW lists the plugin as an instrument.
+4. **Setup:** routing to RealGuitar as in the manual's section 3, Steel String (Multi mode, Strum Silent) and Classic (Track).
+5. **Library:** load a factory pattern, step with < >, double-click to play; a favorite; a filter.
+6. **Chords:** a chord progression with Key and Pos, a chord with its own position, a user chord from a bank; load another library pattern: the chords stay.
+7. **Editing:** draw, strum, move, resize, velocity, undo / redo, History; Tab view.
+8. **Tools:** Dice, Humanize, Swing, Time stretch; Drag MIDI onto a track.
+9. **Save:** Save As into the user library, load it again; save the DAW project, reopen it: pattern, chords, bank, window size come back.
+10. **Playback:** host play / stop / loop / jump, own Play: no hanging notes.
+11. **Manual:** open `docs/MyPatEd-Manual.html`; the steps in sections 3 and 17 match what you see.
+
+**Steps 1–2, 2026-12-01 (Claude):** release build, unit tests, pluginval and the stress run pass; the screenshots in `docs/manual/` were made from this build. Steps 3–11 passed in Cubase and Unify 2 (user, 2026-12-01): the release checklist passes.

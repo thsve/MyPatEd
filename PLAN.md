@@ -165,7 +165,7 @@ tests/                     juce::UnitTest console app (MyPatEdTests), registered
 | **5. Chords and note names** ✅ | Chord lane, chord picker, Key/transpose, chord output, voicing model, note display, check sheet | Names match RealGuitar on the check sheet for Steel and Classic |
 | **6. Riffer extras** ✅ | Dice, humanize, swing, time stretch, drag MIDI to host, export. Presets: covered by the library (a pattern file is the preset) | — |
 | **7. Tab view** ✅ | The pattern shown as tablature: the same strokes, on six strings with the frets of the chord lane's chords (Riffer's piano roll / tablature switch) | The Tab view shows what the Strokes view shows |
-| **8. Release** | HTML manual, `TESTING.md` host checklist | Host checks pass |
+| **8. Release** ✅ | HTML manual (`docs/MyPatEd-Manual.html`), release checklist in `TESTING.md` | Release checklist passes |
 
 ### Phase 2: playback (2026-11-28)
 
@@ -310,6 +310,14 @@ RealGuitar plays its own fingering for every chord it gets, and with a **User Ch
 - **A changed chord reaches RealGuitar at once:** while playing, the chord lane's chord is sent again when it is edited in place (other notes) or gets another position (RealGuitar builds a chord when its keys go down). Before, the old chord was held until the next chord in the lane, or a stop and start.
 - **Loading a pattern keeps the chord lane** with its key, scale and Pos (`edit::keepChordLane`). A pattern shorter than the chords is repeated to cover them (a 1-bar pattern under 4 bars of chords plays 4 times; the message says so). A pattern's own chords and key count only when the lane is empty and there is no key, so saved patterns still open with their chords in a fresh plugin.
 - **The chord picker chooses the bank:** a row with the RealGuitar bank (No user chord bank, or a Classic / Steel String bank) and that bank's chords next to it. The banks are read again each time the picker opens, so edits in RealGuitar show up without "Read the banks again". The right-click menu keeps the bank choice too.
+
+---
+
+### Phase 8: release (2026-12-01) ✅ release checklist passed in Cubase and Unify 2
+
+- **User manual:** `docs/MyPatEd-Manual.html`, one page in the plugin's colours (MyLFO's manual style, light and dark, prints cleanly), with screenshots in `docs/manual/` made by the snapshot tool (`main.png`: Chord names demo; `tab.png`: Key demo with `t`; `chord-picker.png`: Key demo with `picker`; `tools.png`). Sections: what it does, installation, RealGuitar setup (Strum Silent in Steel Multi mode, Track in Classic, MIDI CC Automation, Chord/Bass), the window, playing, library, editing, chords, key and scale, chord position, note names and Tab view, user chords, tools, saving, shortcuts, Stroke Map, troubleshooting.
+- **Release checklist:** `TESTING.md`, section Phase 8. A short pass through everything in one host session, on the release build.
+- **Not done (open questions):** Bitwig untested; no installer (copy the .vst3 folder, as with MyLFO).
 
 ---
 
