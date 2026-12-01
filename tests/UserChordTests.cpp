@@ -141,13 +141,72 @@ public:
             expect (chordVoicing (*parseChord ("E7"), 1, nullptr).fret == guitarVoicing (*parseChord ("E7"), 1).fret);
         }
 
-        beginTest ("The user's own file, if there is one, reads without errors");
+        beginTest ("Writing: the same bytes back; edits, new banks, names with accents");
         {
-            const auto file = userChordFile (false);
-            if (file.existsAsFile())
+            const auto data = sampleFile();
+            const auto lib = readUserChords (data);
+            expect (writeUserChords (lib) == data, "sample file written back byte for byte");
+
+            auto edited = lib;
+            auto* odd = edited.bank ("Odd");
+            UserChord u;
+            u.chord = *parseChord ("F#m");
+            u.position = 3;
+            u.fret = { 9, 10, 11, 11, 9, 9 };
+            odd->set (u);                                  // added
+            u.fret = { 9, 10, 11, 11, 9, -1 };
+            odd->set (u);                                  // replaced (same chord and position)
+            expect (odd->remove (*parseChord ("D"), 2));
+            edited.banks.push_back ({ juce::String::fromUTF8 ("BlÃ¥ Ã¶vning"), 1, {} });
+            edited.defaultBank = {};
+
+            const auto back = readUserChords (writeUserChords (edited));
+            expect (back.error.isEmpty());
+            expectEquals ((int) back.banks.size(), 3);
+            const auto* odd2 = back.bank ("Odd");
+            expectEquals ((int) odd2->chords.size(), 3);
+            const auto* fsm = odd2->find (*parseChord ("F#m"), 3);
+            expect (fsm != nullptr && fsm->fret[5] == -1 && fsm->realGuitarType == 36);
+            expect (odd2->find (*parseChord ("D"), 2) == nullptr);
+            expect (back.banks[2].name == juce::String::fromUTF8 ("BlÃ¥ Ã¶vning"));
+            expect (back.defaultBank.isEmpty());
+
+            // Unknown type numbers are kept as they were
+            expectEquals (back.bank ("Odd")->chords[1].realGuitarType, 98);
+        }
+
+        beginTest ("Saving: a backup first, then the new file; the folder is created");
+        {
+            const auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("MyPatEdUserChordTest");
+            dir.deleteRecursively();
+            const auto target = dir.getChildFile ("RG").getChildFile ("UserChords.kgl");
+            const auto backups = dir.getChildFile ("Backups");
+
+            const auto lib = readUserChords (sampleFile());
+            expect (saveUserChords (lib, target, backups).isEmpty(), "first save");
+            expect (target.existsAsFile() && ! backups.exists(), "nothing to back up the first time");
+
+            auto edited = lib;
+            edited.banks.pop_back();
+            expect (saveUserChords (edited, target, backups).isEmpty(), "second save");
+            expectEquals (backups.getNumberOfChildFiles (juce::File::findFiles), 1);
+            expectEquals ((int) readUserChords (target).banks.size(), 1);
+            expect (! target.getSiblingFile ("UserChords.kgl.new").exists());
+            dir.deleteRecursively();
+        }
+
+        beginTest ("The user's own files, if there are any, read and write back byte for byte");
+        {
+            for (bool steel : { false, true })
             {
-                const auto lib = readUserChords (file);
+                const auto file = userChordFile (steel);
+                if (! file.existsAsFile())
+                    continue;
+                juce::MemoryBlock data;
+                file.loadFileAsData (data);
+                const auto lib = readUserChords (data);
                 expect (lib.error.isEmpty(), lib.error);
+                expect (writeUserChords (lib) == data, "written back byte for byte: " + file.getFullPathName());
                 logMessage ("  " + juce::String ((int) lib.banks.size()) + " banks in " + file.getFullPathName());
             }
         }

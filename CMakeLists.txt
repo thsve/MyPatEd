@@ -38,6 +38,7 @@ set(MYPATED_CORE_SOURCES
     Source/model/MidiTools.cpp
     Source/model/TabLayout.cpp
     Source/model/UserChords.cpp
+    Source/model/ChordRules.cpp
     Source/engine/PatternPlayer.cpp)
 
 target_sources(MyPatEd
@@ -50,6 +51,7 @@ target_sources(MyPatEd
         Source/ui/Lanes.cpp
         Source/ui/LibraryPanel.cpp
         Source/ui/ChordLane.cpp
+        Source/ui/ChordBankEditor.cpp
         Source/ui/ToolsPanel.cpp
         Source/ui/TabView.cpp
         ${MYPATED_CORE_SOURCES})
@@ -91,6 +93,7 @@ if(MYPATED_BUILD_TESTS)
             tests/MidiToolsTests.cpp
             tests/TabLayoutTests.cpp
             tests/UserChordTests.cpp
+            tests/ChordRulesTests.cpp
             ${MYPATED_CORE_SOURCES})
 
     target_include_directories(MyPatEdTests PRIVATE Source)

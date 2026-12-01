@@ -14,11 +14,13 @@ namespace
     public:
         ChordPicker (Chord initial, int initialPosition, bool flatNames, int keyIndex,
                      MyPatEdAudioProcessor& proc, int patternPosition, std::function<void()> bankChanged,
+                     std::function<void()> editBanks,
                      std::function<void (const Chord&, int)> changed,
                      std::function<void (const Chord&, int)> play,
                      std::function<void()> remove)
             : chord (initial), position (initialPosition), flats (flatNames), key (keyIndex),
               processor (proc), patternPos (patternPosition), onBankChanged (std::move (bankChanged)),
+              onEditBanks (std::move (editBanks)),
               onChanged (std::move (changed)), onPlay (std::move (play)), onDelete (std::move (remove))
         {
             // RealGuitar's user chord banks: which one (as selected in RealGuitar), and its chords
@@ -71,6 +73,15 @@ namespace
             };
             addAndMakeVisible (bankBox);
             fillBankChords();
+
+            editBanksButton.setTooltip ("Opens the chord bank editor: edit RealGuitar's user chords on a fretboard, import them from text");
+            editBanksButton.onClick = [this]
+            {
+                if (onEditBanks) onEditBanks();
+                if (auto* box = findParentComponentOfClass<juce::CallOutBox>())
+                    box->dismiss();
+            };
+            addAndMakeVisible (editBanksButton);
 
             // The key's own chords, one click each
             if (key >= 0)
@@ -158,6 +169,8 @@ namespace
                 auto bankRow = r.removeFromTop (24);
                 bankChoice.setBounds (bankRow.removeFromLeft (150));
                 bankRow.removeFromLeft (4);
+                editBanksButton.setBounds (bankRow.removeFromRight (50));
+                bankRow.removeFromRight (4);
                 bankBox.setBounds (bankRow);
                 r.removeFromTop (6);
             }
@@ -267,7 +280,8 @@ namespace
         int key = -1;   // -1: no key, no key chords
         MyPatEdAudioProcessor& processor;
         int patternPos = 1;
-        std::function<void()> onBankChanged;
+        std::function<void()> onBankChanged, onEditBanks;
+        juce::TextButton editBanksButton { "Edit..." };
         juce::OwnedArray<juce::TextButton> keyButtons;
         bool updating = false;
         std::function<void (const Chord&, int)> onChanged, onPlay;
@@ -504,6 +518,7 @@ std::unique_ptr<juce::Component> ChordLane::makePicker (int index)
     auto picker = std::make_unique<ChordPicker> (
         event.chord, event.position, flats(), keyIndex(),
         ctx.processor, ctx.working.riff.chordPosition, [this] { ctx.changed(); },
+        [this] { if (onEditBanks) onEditBanks(); },
         [this, tick] (const Chord& c, int position)
         {
             for (size_t i = 0; i < ctx.working.riff.chords.size(); ++i)
@@ -585,6 +600,7 @@ void ChordLane::showMenu (int index, float x)
     }
     banks.addSeparator();
     banks.addItem (99, "Read the banks again (after editing in RealGuitar)");
+    banks.addItem (97, "Edit the banks...");
     m.addSubMenu ("RealGuitar user chord bank", banks);
 
     m.showMenuAsync (juce::PopupMenu::Options().withMousePosition(), [this, index, x, safe = juce::Component::SafePointer (this)] (int id)
@@ -596,6 +612,12 @@ void ChordLane::showMenu (int index, float x)
         if (id == 6)
         {
             addChordAt (x);
+            return;
+        }
+
+        if (id == 97)
+        {
+            if (onEditBanks) onEditBanks();
             return;
         }
 

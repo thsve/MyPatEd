@@ -333,6 +333,16 @@
     <li>The banks are read again each time the picker opens, so changes made in RealGuitar show up.</li>
     <li>The choice is saved with the project. The plugin only reads RealGuitar's banks, never changes them.</li>
   </ul>
+  <h3>The chord bank editor</h3>
+  <p>The plugin has its own editor for these banks: <span class="ctl">Edit...</span> in the chord picker's bank row, or chord lane right-click &rarr; RealGuitar user chord bank &rarr; Edit the banks.</p>
+  <ul>
+    <li><b>Banks</b> (left): the edition (Classic / Steel String), New, Rename, Delete and Default (the bank RealGuitar loads at start).</li>
+    <li><b>Chords</b> (middle): the bank's chords, marked ✓ when the fingering is a valid voicing and ⚠ when not.</li>
+    <li><b>The chord</b> (right): root, type, bass and position, a fretboard (click a fret; click it again to mute the string; the column left of the nut sets open or muted) and the shape as text (string 6 first, e.g. <code>x32010</code>). The checks follow RealGuitar's Chord Map: every note of the chord except the degrees it may leave out, no foreign notes, a slash chord's bass lowest. They also tell what chord the notes form. <span class="ctl">Put in bank</span> adds the chord or replaces the one for the same chord and position.</li>
+    <li><b>Import from text...</b>: one chord per line, <code>A pos1 5 7 7 6 5 5</code>. Chord charts (images or PDFs) can be turned into such lines by Claude.</li>
+    <li><span class="ctl">Save to RealGuitar</span> writes RealGuitar's file. The old file is kept in <code>Documents\MyPatEd\UserChord backups</code> first. RealGuitar uses the changes at once.</li>
+  </ul>
+  <div class="warn"><b>RealGuitar's own Chord Editor:</b> close it before saving here. If it is open on the same bank, it keeps its old copy: when you switch banks or close it, it asks whether to save; answer <b>No</b>, or it writes the old chords back.</div>
   <div class="tip"><b>Mixing your fingering and RealGuitar's:</b> RealGuitar uses the selected bank for every chord of a position. To have RealGuitar's own C and your C in one song, put your C in a bank in another position (e.g. II) and give that chord position II in the picker.</div>
 </section>
 

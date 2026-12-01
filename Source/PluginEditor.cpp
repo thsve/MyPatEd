@@ -231,6 +231,7 @@ MyPatEdAudioProcessorEditor::MyPatEdAudioProcessorEditor (MyPatEdAudioProcessor&
     addAndMakeVisible (overview);
     grid.onViewChanged = [this] { chordLane.repaint(); tabView.repaint(); velocityLane.repaint(); overview.repaint(); };
     grid.onContextMenu = [this] { showContextMenu(); };
+    chordLane.onEditBanks = [this] { openBankEditor(); };
 
     ctx.onChanged = [this] { riffOrSelectionChanged(); };
     riffOrSelectionChanged();
@@ -479,6 +480,22 @@ void MyPatEdAudioProcessorEditor::perform (Command c)
             break;
         case Command::clearLoop: ctx.apply ("Clear loop area", [] (EditableRiff& e) { edit::setLoopArea (e, 0, 0); }); break;
     }
+}
+
+void MyPatEdAudioProcessorEditor::openBankEditor()
+{
+    if (bankWindow != nullptr)
+    {
+        bankWindow->toFront (true);
+        return;
+    }
+
+    bankWindow = std::make_unique<ChordBankWindow> (processor, lookAndFeel,
+        [this] { ctx.changed(); },                                  // saved: '*' marks, names, Tab view
+        [safe = juce::Component::SafePointer<MyPatEdAudioProcessorEditor> (this)]
+        {
+            juce::MessageManager::callAsync ([safe] { if (safe != nullptr) safe->bankWindow.reset(); });
+        });
 }
 
 void MyPatEdAudioProcessorEditor::showContextMenu()

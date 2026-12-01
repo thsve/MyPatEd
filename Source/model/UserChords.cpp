@@ -2,12 +2,51 @@
 
 namespace rgpe
 {
+    namespace
+    {
+        // RealGuitar's numbers for all 30 types, from the Types / Types2 banks (docs/UserChordTypes.md)
+        const std::vector<std::pair<int, const char*>>& realGuitarTypeTable()
+        {
+            static const std::vector<std::pair<int, const char*>> table {
+                { 0, "" },          { 1, "6" },         { 2, "7" },         { 3, "7(b5)" },
+                { 4, "7(#5)" },     { 6, "7(add13)" },  { 7, "maj7" },      { 8, "maj7(b5)" },
+                { 9, "maj7(#5)" },  { 11, "add9" },     { 12, "6/9" },      { 13, "9" },
+                { 14, "7(b9)" },    { 15, "7(#9)" },    { 16, "9(b5)" },    { 22, "maj9" },
+                { 36, "m" },        { 37, "m6" },       { 39, "m7" },       { 41, "m7(b5)" },
+                { 42, "m(maj7)" },  { 44, "m(add9)" },  { 46, "m9" },       { 53, "m7(11)" },
+                { 58, "sus4" },     { 59, "7sus4" },    { 60, "9sus4" },    { 65, "dim7" },
+                { 66, "aug" },      { 69, "sus2" },
+            };
+            return table;
+        }
+    }
+
     const UserChord* UserChordBank::find (const Chord& c, int position) const noexcept
     {
         for (const auto& u : chords)
             if (u.known() && u.position == position && u.chord == c)
                 return &u;
         return nullptr;
+    }
+
+    void UserChordBank::set (const UserChord& u)
+    {
+        for (auto& c : chords)
+            if (c.position == u.position && c.chord == u.chord)
+            {
+                c = u;
+                return;
+            }
+        chords.push_back (u);
+    }
+
+    bool UserChordBank::remove (const Chord& chord, int position)
+    {
+        const auto before = chords.size();
+        chords.erase (std::remove_if (chords.begin(), chords.end(),
+                                      [&] (const UserChord& c) { return c.position == position && c.chord == chord; }),
+                      chords.end());
+        return chords.size() != before;
     }
 
     const UserChordBank* UserChordLibrary::bank (const juce::String& name) const noexcept
@@ -18,21 +57,18 @@ namespace rgpe
         return nullptr;
     }
 
+    UserChordBank* UserChordLibrary::bank (const juce::String& name) noexcept
+    {
+        for (auto& b : banks)
+            if (b.name == name)
+                return &b;
+        return nullptr;
+    }
+
     //==========================================================================
     int chordTypeFromRealGuitar (int realGuitarType, int root, const std::array<int, 6>& fret)
     {
-        // RealGuitar's numbers for all 30 types, from the Types / Types2 banks (docs/UserChordTypes.md)
-        static const std::pair<int, const char*> known[] = {
-            { 0, "" },          { 1, "6" },         { 2, "7" },         { 3, "7(b5)" },
-            { 4, "7(#5)" },     { 6, "7(add13)" },  { 7, "maj7" },      { 8, "maj7(b5)" },
-            { 9, "maj7(#5)" },  { 11, "add9" },     { 12, "6/9" },      { 13, "9" },
-            { 14, "7(b9)" },    { 15, "7(#9)" },    { 16, "9(b5)" },    { 22, "maj9" },
-            { 36, "m" },        { 37, "m6" },       { 39, "m7" },       { 41, "m7(b5)" },
-            { 42, "m(maj7)" },  { 44, "m(add9)" },  { 46, "m9" },       { 53, "m7(11)" },
-            { 58, "sus4" },     { 59, "7sus4" },    { 60, "9sus4" },    { 65, "dim7" },
-            { 66, "aug" },      { 69, "sus2" },
-        };
-        for (const auto& [number, suffix] : known)
+        for (const auto& [number, suffix] : realGuitarTypeTable())
             if (number == realGuitarType)
                 return findChordType (suffix);
 
@@ -61,6 +97,14 @@ namespace rgpe
     }
 
     //==========================================================================
+    int realGuitarTypeNumber (int chordType) noexcept
+    {
+        for (const auto& [number, suffix] : realGuitarTypeTable())
+            if (findChordType (suffix) == chordType)
+                return number;
+        return -1;
+    }
+
     UserChordLibrary readUserChords (const juce::MemoryBlock& data)
     {
         UserChordLibrary lib;
@@ -85,12 +129,15 @@ namespace rgpe
                 bad = true;
                 return juce::String();
             }
-            auto s = juce::String::createStringFromData (bytes + pos, length);
+            juce::String s;   // one byte per character (Windows Latin-1), as written back
+            for (int i = 0; i < length; ++i)
+                s << juce::String::charToString ((juce::juce_wchar) bytes[pos + (size_t) i]);
             pos += (size_t) length;
             return s;
         };
 
         const int version = int32();
+        lib.version = version;
         const int numBanks = int32();
         if (bad || version < 1 || version > 10 || numBanks < 0 || numBanks > 1000)
         {
@@ -101,7 +148,7 @@ namespace rgpe
         for (int b = 0; b < numBanks && ! bad; ++b)
         {
             UserChordBank bank;
-            int32();   // flag (1 in every file seen)
+            bank.flag = int32();
             bank.name = text();
             const int count = int32();
             if (bad || count < 0 || count > 10000 || ! need ((size_t) count * 10))
@@ -153,6 +200,77 @@ namespace rgpe
             return lib;
         }
         return readUserChords (data);
+    }
+
+    juce::MemoryBlock writeUserChords (const UserChordLibrary& lib)
+    {
+        juce::MemoryOutputStream out;
+        auto text = [&out] (const juce::String& s)
+        {
+            out.writeInt (s.length());   // one byte per character, as read
+            for (auto c : s)
+                out.writeByte ((char) (juce::uint8) (c <= 255 ? c : '?'));
+        };
+
+        out.writeInt (lib.version);
+        out.writeInt ((int) lib.banks.size());
+        for (const auto& b : lib.banks)
+        {
+            out.writeInt (b.flag);
+            text (b.name);
+            out.writeInt ((int) b.chords.size());
+            for (const auto& u : b.chords)
+            {
+                // Keep the file's own type number unless the chord's type was changed
+                const int number = u.chord.type < 0 || chordTypeFromRealGuitar (u.realGuitarType, u.chord.root, u.fret) == u.chord.type
+                                     ? u.realGuitarType : realGuitarTypeNumber (u.chord.type);
+                out.writeByte ((char) (juce::uint8) (u.chord.root % 12));
+                out.writeByte ((char) (juce::uint8) juce::jlimit (0, 255, number));
+                out.writeByte ((char) (juce::uint8) (u.chord.bass < 0 ? 255 : u.chord.bass % 12));
+                out.writeByte ((char) (juce::uint8) juce::jlimit (1, 4, u.position));
+                for (int f : u.fret)
+                    out.writeByte ((char) (juce::uint8) (f < 0 ? 255 : juce::jlimit (0, 24, f)));
+            }
+        }
+        text (lib.defaultBank.isEmpty() ? juce::String ("-Empty-") : lib.defaultBank);
+        return out.getMemoryBlock();
+    }
+
+    juce::String saveUserChords (const UserChordLibrary& lib, const juce::File& target, const juce::File& backupFolder)
+    {
+        const auto data = writeUserChords (lib);
+
+        if (target.existsAsFile())
+        {
+            if (! backupFolder.createDirectory())
+                return "Couldn't make the backup folder " + backupFolder.getFullPathName();
+            const auto backup = backupFolder.getNonexistentChildFile (
+                "UserChords " + juce::Time::getCurrentTime().formatted ("%Y-%m-%d %H%M%S"), ".kgl", false);
+            if (! target.copyFileTo (backup))
+                return "Couldn't make a backup in " + backupFolder.getFullPathName() + "; nothing was saved.";
+        }
+        else if (! target.getParentDirectory().createDirectory())
+        {
+            return "Couldn't make the folder " + target.getParentDirectory().getFullPathName();
+        }
+
+        const auto temp = target.getSiblingFile (target.getFileName() + ".new");
+        if (! temp.replaceWithData (data.getData(), data.getSize()))
+            return "Couldn't write " + temp.getFullPathName() + "; nothing was changed.";
+
+        juce::MemoryBlock check;
+        if (! temp.loadFileAsData (check) || check != data || ! readUserChords (check).error.isEmpty())
+        {
+            temp.deleteFile();
+            return "The written file didn't read back correctly; nothing was changed.";
+        }
+
+        if (! temp.moveFileTo (target))
+        {
+            temp.deleteFile();
+            return "Couldn't replace " + target.getFullPathName() + " (is it open elsewhere?); nothing was changed.";
+        }
+        return {};
     }
 
     juce::File userChordFile (bool steel)

@@ -7,8 +7,9 @@
 
 #include "model/Chords.h"
 
-// RealGuitar's User Chord banks (its Chord Editor), read-only: the plugin names notes and draws the
-// Tab view with the fingering RealGuitar really plays for a chord.
+// RealGuitar's User Chord banks (its Chord Editor): the plugin names notes and draws the Tab view
+// with the fingering RealGuitar really plays for a chord, and its Chord bank editor changes them
+// (writeUserChords / saveUserChords, with a backup first).
 //
 // File: %APPDATA%\MusicLab\RealGuitar[Steel]\6\UserChords.kgl, little-endian, undocumented:
 //   int32 version (2), int32 bank count,
@@ -32,20 +33,37 @@ namespace rgpe
     struct UserChordBank
     {
         juce::String name;
+        int flag = 1;                   // as in the file (1 in every file seen)
         std::vector<UserChord> chords;
 
         // The fingering for a chord in a position, or nullptr
         const UserChord* find (const Chord&, int position) const noexcept;
+        // Adds the chord, or replaces the one for the same chord and position
+        void set (const UserChord&);
+        bool remove (const Chord&, int position);
     };
 
     struct UserChordLibrary
     {
+        int version = 2;
         std::vector<UserChordBank> banks;
         juce::String defaultBank;       // empty when none is set
         juce::String error;             // why it couldn't be read (empty when fine)
 
         const UserChordBank* bank (const juce::String& name) const noexcept;
+        UserChordBank* bank (const juce::String& name) noexcept;
     };
+
+    // The file's bytes for a library (the format read by readUserChords)
+    juce::MemoryBlock writeUserChords (const UserChordLibrary&);
+
+    // Writes the library to RealGuitar's file safely: the old file is copied to backupFolder first
+    // (UserChords <date time>.kgl), the new one is written next to it and swapped in, then read back
+    // and compared. Returns an empty string, or what went wrong (the old file stays then).
+    juce::String saveUserChords (const UserChordLibrary&, const juce::File& target, const juce::File& backupFolder);
+
+    // RealGuitar's type number for chordTypes()[type], -1 if none
+    int realGuitarTypeNumber (int chordType) noexcept;
 
     UserChordLibrary readUserChords (const juce::MemoryBlock& fileData);
     UserChordLibrary readUserChords (const juce::File&);

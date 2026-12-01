@@ -3,6 +3,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include "PluginProcessor.h"
+#include "ui/ChordBankEditor.h"
 #include "ui/ChordLane.h"
 #include "ui/EditContext.h"
 #include "ui/Lanes.h"
@@ -58,6 +59,8 @@ private:
 
     MyPatEdAudioProcessor& processor;
     PatLookAndFeel lookAndFeel;
+    std::unique_ptr<ChordBankWindow> bankWindow;   // the chord bank editor, when open (after lookAndFeel: closed first)
+    void openBankEditor();
     rgpe::EditContext ctx;
 
     // Header

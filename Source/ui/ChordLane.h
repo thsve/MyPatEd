@@ -59,6 +59,8 @@ public:
 
     bool flats() const;   // name chords with flats (the key has flats)
 
+    std::function<void()> onEditBanks;   // opens the chord bank editor (the picker's Edit button, the menu)
+
     // The chord picker for chord `index` (nullptr if there's none); openPicker shows it in a call-out
     std::unique_ptr<juce::Component> makePicker (int index);
     int keyIndex() const; // 0..23 (see Chords.h), -1 = no key

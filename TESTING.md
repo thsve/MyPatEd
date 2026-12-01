@@ -399,3 +399,27 @@ Run once on the release build before calling a version done. Steps 1–2 are Cla
 11. **Manual:** open `docs/MyPatEd-Manual.html`; the steps in sections 3 and 17 match what you see.
 
 **Steps 1–2, 2026-12-01 (Claude):** release build, unit tests, pluginval and the stress run pass; the screenshots in `docs/manual/` were made from this build. Steps 3–11 passed in Cubase and Unify 2 (user, 2026-12-01): the release checklist passes.
+
+## Phase 9: chord bank editor
+
+RealGuitar Classic. The editor writes RealGuitar's `UserChords.kgl`; every save makes a backup in `Documents\MyPatEd\UserChord backups` first.
+
+1. **Open:** double-click a chord, **Edit...** in the bank row: the "RealGuitar chord bank editor" window opens (on top), with your Classic banks and the plugin's bank selected. Also: chord lane right-click → RealGuitar user chord bank → Edit the banks...
+2. **Look:** select "Amaj std - I vi IV V": 13 chords, all ✓. Click "D pos I": the fretboard shows 5 5 7 7 7 5 with note names, the checks say it's valid (an inversion, A in the bass).
+3. **Checks:** select "Amaj std p2" → its D pos II (fingered as C) is marked ⚠ and says "C isn't in D … The notes form: C/G".
+4. **Edit:** on a chord, click frets on the fretboard (again = mute, nut column = open/muted), or type a shape and press Enter. The checks follow. **Put in bank**: the list updates, the status says "Not saved yet", an amber dot by Save.
+5. **Import:** select "Amaj std - I vi IV V", **Import from text...**, paste the three chart chords missing from it:
+   ```
+   A pos1 5 7 7 6 5 5
+   F#m pos3 9 9 11 11 10 9
+   D pos3 x 12 12 11 10 10
+   ```
+   Import: "Imported 3 new, replaced 0", the bank has 16 chords.
+6. **Banks:** New (name it), Rename, Default, Delete (asks first). Nothing is written until Save.
+7. **Save:** **Save to RealGuitar**: the status says saved; a backup file appears in `Documents\MyPatEd\UserChord backups`. In the plugin the chord lane's `*` marks and the Tab view follow at once.
+8. **RealGuitar:** does it see the new chords? Try: choose the bank again in RealGuitar's Chord Editor; if not, restart RealGuitar (or reload its plugin). Play A in position I with the plugin: RealGuitar plays 5 7 7 6 5 5. Tell me which step was needed.
+9. **RealGuitar saving:** after that, change something in RealGuitar's own Chord Editor and save there; reopen the plugin's editor: your imported chords are still there (RealGuitar didn't overwrite them with an old copy).
+10. **Unsaved changes:** edit something and close the window: it asks before forgetting. Reload asks too.
+11. **Restore (if ever needed):** close RealGuitar, copy a backup from `Documents\MyPatEd\UserChord backups` over `%APPDATA%\MusicLab\RealGuitar\6\UserChords.kgl` (rename it to `UserChords.kgl`).
+
+**Result 2026-12-01:** all 11 checks passed (RealGuitar Classic). RealGuitar used the saved chords at once (no restart or reload). But with RealGuitar's Chord Editor open on the edited bank, switching banks or closing it asks whether to save: No keeps the new chords, Yes writes RealGuitar's old copy back. The plugin's status line, Save tooltip and manual now say so.

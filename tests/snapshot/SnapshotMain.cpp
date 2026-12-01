@@ -2,7 +2,7 @@
 // MyPatEdSnapshot <out.png> [pattern.mid] [width height] [key ...]
 // Keys are pressed in the editor before the snapshot, e.g.  right  ctrl+a  shift+right  p  7
 // (names: left right up down del esc, or a single character; modifiers ctrl+ shift+ alt+)
-// picker renders the chord picker of the first chord to <out>-picker.png; bank=classic:<name> picks a RealGuitar user chord bank; key=N picks key N (scale * 12 + tonic) in the Key box menu, as a click would, and prints the ticks
+// banks renders the chord bank editor to <out>-banks.png (reads RealGuitar's file, never saves); picker renders the chord picker of the first chord to <out>-picker.png; bank=classic:<name> picks a RealGuitar user chord bank; key=N picks key N (scale * 12 + tonic) in the Key box menu, as a click would, and prints the ticks
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <iostream>
@@ -11,6 +11,7 @@
 #include "PluginEditor.h"
 #include "ui/PatLookAndFeel.h"
 #include "ui/ToolsPanel.h"
+#include "ui/ChordBankEditor.h"
 #include "ui/ChordLane.h"
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter();
@@ -127,6 +128,22 @@ int main (int argc, char* argv[])
                     png.writeImageToStream (pickerImg, ps);
                     back.removeAllChildren();
                 }
+        }
+
+    // The chord bank editor, when asked for: <out>-banks.png
+    for (int i = 5; i < argc; ++i)
+        if (juce::String (argv[i]) == "banks")
+        {
+            PatLookAndFeel laf;
+            ChordBankEditor banks (*p, {});
+            banks.setLookAndFeel (&laf);
+            banks.setSize (ChordBankEditor::defaultWidth, ChordBankEditor::defaultHeight);
+            const auto bankImg = banks.createComponentSnapshot (banks.getLocalBounds(), true, 1.0f);
+            const auto file = out.getSiblingFile (out.getFileNameWithoutExtension() + "-banks.png");
+            file.deleteFile();
+            juce::FileOutputStream bs (file);
+            png.writeImageToStream (bankImg, bs);
+            banks.setLookAndFeel (nullptr);
         }
 
     // The Tools panel too (it opens in a call-out in the plugin): <out>-tools.png

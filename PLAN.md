@@ -321,6 +321,18 @@ RealGuitar plays its own fingering for every chord it gets, and with a **User Ch
 
 ---
 
+### Phase 9: chord bank editor (2026-12-01)
+
+RealGuitar's own Chord Editor is awkward to use, so the plugin gets its own editor for the user chord banks. It writes RealGuitar's `UserChords.kgl`.
+
+- **Writing the file** (`writeUserChords`, `saveUserChords` in `model/UserChords.*`): the same format as read. The user's real file writes back byte for byte (unit test, on every run where the file exists). Saving copies the old file to `Documents\MyPatEd\UserChord backups\UserChords <date time>.kgl` first, writes `UserChords.kgl.new`, reads it back and compares, then swaps it in; on any error the old file stays. A file that exists but can't be read is never overwritten. Bank names are one byte per character (Windows Latin-1), as RealGuitar writes them.
+- **Chord Map rules** (`model/ChordRules.*`, unit-tested): a fingering is valid when it has the root and every degree of the type except a set the Chord Map lets RealGuitar omit (major: V or III; maj7: V or V+III; 7: V or III+V; m7(b5): III; m7(11): VII or V; dim7: III, VII or both; most others: V), no foreign notes, and a slash chord's bass as its lowest note. Remarks (not errors): which degrees are left out, an inversion (the lowest note becomes Bass I), a top note outside the position's usual range, a stretch over 5+ frets. And what the notes form ("The notes form: D/A").
+- **Text import** (`parseChordList`): `<chord> [pos<N>|<N>] <shape>` per line, shape string 6 first (`x32010`, `x 12 11 9 10 x`, `x(10)9787`), `#` comments at a line start or after a space. For chord charts as images or PDFs: Claude reads them in chat and writes this text.
+- **Window** (`ui/ChordBankEditor.*`): opened from the chord picker's **Edit...** button or the chord lane's right-click menu (RealGuitar user chord bank → Edit the banks...). Left: edition (Classic / Steel String) and banks (New, Rename, Delete, Default). Middle: the bank's chords with ✓ / ⚠. Right: root, type, bass, position, a fretboard (click a fret; click again to mute; the nut column for open / muted), the shape as text, the checks; **Put in bank** adds or replaces (same chord and position); **Play** plays RealGuitar's current fingering. Bottom: **Reload**, **Save to RealGuitar** (an amber dot while unsaved). Closing with unsaved changes asks first.
+- **RealGuitar and the saved file (host test 2026-12-01):** RealGuitar uses the saved chords at once, no restart. If RealGuitar's own Chord Editor is open on the same bank, it keeps its old copy and, when the bank is switched or the editor closed, asks whether to save: **No** keeps the plugin's changes, Yes writes the old chords back. The status line after saving, the Save tooltip and the manual say so.
+
+---
+
 ## 8. Open questions
 
 
