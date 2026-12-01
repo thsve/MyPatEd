@@ -377,6 +377,54 @@ public:
             expectEquals (back.riff.keySharpsOrFlats, 2);
         }
 
+
+        beginTest ("Loading a pattern keeps the chord lane, key and Pos; a short pattern repeats under it");
+        {
+            Riff current;
+            current.lengthTicks = 16 * ticksPerQuarter;   // 4 bars
+            current.chords = { { 0, 8 * ticksPerQuarter, chord ("C") }, { 8 * ticksPerQuarter, 8 * ticksPerQuarter, chord ("G7") } };
+            current.setKeyIndex (24 + 9);                 // A harmonic minor
+            current.chordPosition = 3;
+
+            Riff loaded;                                  // a 1-bar factory pattern: no chords, no key
+            loaded.name = "Factory";
+            loaded.lengthTicks = 4 * ticksPerQuarter;
+            loaded.strokes = { { 0, 480, 9, 100, 1 }, { 1920, 480, 17, 90, 1 } };
+
+            auto r = loaded;
+            expectEquals (edit::keepChordLane (r, current), 4);
+            expectEquals (r.lengthTicks, 16 * ticksPerQuarter);
+            expectEquals ((int) r.strokes.size(), 8);
+            expect (r.strokes[2].tick == 4 * ticksPerQuarter && r.strokes[2].note == 9);
+            expect (r.chords == current.chords && r.keyIndex() == 24 + 9 && r.chordPosition == 3);
+            expectEquals (r.name, juce::String ("Factory"));
+
+            // A pattern as long as the chords or longer: not repeated
+            r = loaded;
+            r.lengthTicks = 32 * ticksPerQuarter;
+            expectEquals (edit::keepChordLane (r, current), 1);
+            expectEquals ((int) r.strokes.size(), 2);
+
+            // A 3-bar progression under a 2-bar pattern: 2 passes (4 bars)
+            auto three = current;
+            three.chords = { { 0, 12 * ticksPerQuarter, chord ("D") } };
+            r = loaded;
+            r.lengthTicks = 8 * ticksPerQuarter;
+            expectEquals (edit::keepChordLane (r, three), 2);
+            expectEquals (r.lengthTicks, 16 * ticksPerQuarter);
+
+            // An empty lane without key: the pattern's own chords and key come with it
+            Riff empty;
+            r = loaded;
+            r.chords = { { 0, 4 * ticksPerQuarter, chord ("Em") } };
+            r.setKeyIndex (12 + 4);
+            expectEquals (edit::keepChordLane (r, empty), 1);
+            expect (r.chords.size() == 1 && r.keyIndex() == 12 + 4);
+
+            // A pattern with its own chords: the current lane wins
+            expectEquals (edit::keepChordLane (r, current), 4);
+            expect (r.chords == current.chords);
+        }
     }
 };
 

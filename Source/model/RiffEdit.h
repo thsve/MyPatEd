@@ -79,6 +79,11 @@ namespace rgpe
         void roundVelocities (EditableRiff&, int step);    // selected strokes, to the nearest step (5, 10)
 
         // ---- Pattern
+        // Loading a pattern keeps the chord lane with its key, scale and chord position (the pattern's
+        // own ones count only when the lane is empty and there is no key). A pattern shorter than the
+        // chords is repeated to cover them. Returns the number of passes (1: not repeated).
+        int keepChordLane (Riff& loaded, const Riff& current);
+
         void setBars (EditableRiff&, int bars);                         // drops strokes past the end
         void setTimeSignature (EditableRiff&, int numerator, int denominator);   // keeps the number of bars
 

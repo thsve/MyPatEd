@@ -305,6 +305,12 @@ RealGuitar plays its own fingering for every chord it gets, and with a **User Ch
 - **Chord picker:** a list of the bank's chords (name, position, shape); one click sets the chord and its position (Pattern pos. when it is the pattern's).
 - **Chord types:** RealGuitar numbers its types its own way (0 major, 1 6, 2 7 … 36 m … 69 sus2). All 30 were found with two test banks (`docs/UserChordTypes.md`); an unknown number is still recognised from the fingering when it fits exactly one type.
 
+### Phase 7h: chords stay, simpler bank choice (2026-12-01)
+
+- **A changed chord reaches RealGuitar at once:** while playing, the chord lane's chord is sent again when it is edited in place (other notes) or gets another position (RealGuitar builds a chord when its keys go down). Before, the old chord was held until the next chord in the lane, or a stop and start.
+- **Loading a pattern keeps the chord lane** with its key, scale and Pos (`edit::keepChordLane`). A pattern shorter than the chords is repeated to cover them (a 1-bar pattern under 4 bars of chords plays 4 times; the message says so). A pattern's own chords and key count only when the lane is empty and there is no key, so saved patterns still open with their chords in a fresh plugin.
+- **The chord picker chooses the bank:** a row with the RealGuitar bank (No user chord bank, or a Classic / Steel String bank) and that bank's chords next to it. The banks are read again each time the picker opens, so edits in RealGuitar show up without "Read the banks again". The right-click menu keeps the bank choice too.
+
 ---
 
 ## 8. Open questions

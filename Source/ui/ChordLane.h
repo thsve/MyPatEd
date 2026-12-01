@@ -58,6 +58,9 @@ public:
     void update();   // after the riff changed
 
     bool flats() const;   // name chords with flats (the key has flats)
+
+    // The chord picker for chord `index` (nullptr if there's none); openPicker shows it in a call-out
+    std::unique_ptr<juce::Component> makePicker (int index);
     int keyIndex() const; // 0..23 (see Chords.h), -1 = no key
 
 private:

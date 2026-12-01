@@ -561,6 +561,40 @@ namespace rgpe
             e.riff.setKeyIndex (keyIndex);
         }
 
+        int keepChordLane (Riff& loaded, const Riff& current)
+        {
+            if (current.chords.empty() && ! current.hasKey)
+                return 1;   // nothing to keep: the pattern's own chords and key, if it has any
+
+            loaded.chords = current.chords;
+            loaded.chordPosition = current.chordPosition;
+            loaded.hasKey = current.hasKey;
+            loaded.keySharpsOrFlats = current.keySharpsOrFlats;
+            loaded.keyIsMinor = current.keyIsMinor;
+            loaded.keyTonic = current.keyTonic;
+            loaded.keyScale = current.keyScale;
+
+            int chordEnd = 0;
+            for (const auto& c : loaded.chords)
+                chordEnd = juce::jmax (chordEnd, c.end());
+
+            const int L = juce::jmax (1, loaded.lengthTicks);
+            const int passes = juce::jmax (1, (chordEnd + L - 1) / L);
+            if (passes > 1)
+            {
+                const auto strokes = loaded.strokes;
+                const auto controls = loaded.controls;
+                for (int k = 1; k < passes; ++k)
+                {
+                    for (auto s : strokes)   { s.tick += k * L; loaded.strokes.push_back (s); }
+                    for (auto c : controls)  { c.tick += k * L; loaded.controls.push_back (c); }
+                }
+                loaded.lengthTicks = passes * L;
+                loaded.sortEvents();
+            }
+            return passes;
+        }
+
         void setLoopArea (EditableRiff& e, int start, int end)
         {
             e.riff.loopStart = juce::jmin (start, end);

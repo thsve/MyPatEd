@@ -357,3 +357,27 @@ Normal setup, RealGuitar Classic. In RealGuitar's User Chords (Chord Editor) sel
 | 6 Read again | OK |
 | 7 Saved | OK |
 | 8 Check sheet (Types bank) | done (Types + Types2, all 30 type numbers known) |
+
+## Phase 7h: chords stay, simpler bank choice
+
+Normal setup, RealGuitar Classic.
+
+1. **Chord change while playing:** one chord (C) in the lane, play. Double-click it and pick Am (or another root): RealGuitar switches at once, without stopping. Change its position in the picker (e.g. Pos III): RealGuitar plays it in the new position at once.
+2. **User chord while playing:** the same with a chord from the bank list (e.g. "Close 7" → G7): RealGuitar plays your fingering at once.
+3. **Loading keeps the chords:** make a 4-bar chord progression (C | Am | F | G7), set Key C and Pos II. Load a 1-bar factory pattern from the library: the chords, Key and Pos are still there, the pattern plays 4 times (the message says "Repeated 4 times to cover the chords"). Load a 2-bar one: 2 passes. Prev/next in the library: the chords stay.
+4. **Own patterns:** with an empty chord lane and no key (New), load a pattern you saved with chords: its chords come with it. With chords in the lane, its chords are not used (the lane's stay).
+5. **Bank in the picker:** double-click a chord: the row under the key chords has the bank box (No user chord bank / your banks). Pick **Close 7**: the box next to it lists its 8 chords; pick one: the chord changes (with `*`). Pick **No user chord bank**: the list is greyed out and the `*` marks go away. The right-click menu shows the same bank ticked.
+6. **Edits in RealGuitar:** change a fingering in RealGuitar's Chord Editor and save; double-click a chord in the plugin: the picker lists the new fingering (no "Read the banks again" needed).
+7. **Undo:** a load and a chord change are one step each in History.
+
+**Result 2026-12-01:** all checks passed.
+
+| Check | Result |
+|---|---|
+| 1 Chord change while playing | OK |
+| 2 User chord while playing | OK |
+| 3 Loading keeps the chords | OK |
+| 4 Own patterns | OK |
+| 5 Bank in the picker | OK |
+| 6 Edits in RealGuitar | OK |
+| 7 Undo | OK |

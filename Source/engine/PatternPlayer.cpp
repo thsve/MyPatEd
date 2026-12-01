@@ -124,26 +124,39 @@ namespace rgpe
             }
     }
 
-    void PatternPlayer::sendPosition (int position, int sample, juce::MidiBuffer& out)
+    bool PatternPlayer::sendPosition (int position, int sample, juce::MidiBuffer& out)
     {
         if (position < 1 || position == lastSentPosition)
-            return;
+            return false;
 
         out.addEvent (juce::MidiMessage::controllerEvent (soundingChannel, chordPositionCC, chordPositionCCValue (position)), sample);
         lastSentPosition = position;
+        return true;
     }
 
     void PatternPlayer::syncLaneChord (const PlaySchedule& sched, int chordIndex, int sample, juce::MidiBuffer& out)
     {
         // The chord position first: the chord's own, or the pattern's (RealGuitar builds the chord with it)
-        sendPosition (chordIndex >= 0 && chordIndex < (int) sched.chords.size() ? sched.chords[(size_t) chordIndex].position
-                                                                                  : sched.patternPosition,
-                      sample, out);
+        const bool positionChanged = sendPosition (chordIndex >= 0 && chordIndex < (int) sched.chords.size()
+                                                       ? sched.chords[(size_t) chordIndex].position : sched.patternPosition,
+                                                   sample, out);
 
         const bool sounding = std::any_of (laneOn.begin(), laneOn.end(), [] (bool b) { return b; });
         const bool wanted = chordIndex >= 0 && ! inputChordActive();
 
-        if (chordIndex == laneChord && sounding == wanted)
+        // The same chord still held? Not when it was edited in place (other notes), and not after a new
+        // position: RealGuitar builds the chord when the keys go down, so it is played again
+        bool sameNotes = true;
+        if (wanted && sounding && chordIndex < (int) sched.chords.size())
+        {
+            std::array<bool, 128> want {};
+            const auto& c = sched.chords[(size_t) chordIndex];
+            for (int i = 0; i < c.count; ++i)
+                want[(size_t) c.notes[(size_t) i]] = true;
+            sameNotes = want == laneOn;
+        }
+
+        if (chordIndex == laneChord && sounding == wanted && sameNotes && ! (positionChanged && sounding))
             return;
 
         releaseLaneChord (out, sample);

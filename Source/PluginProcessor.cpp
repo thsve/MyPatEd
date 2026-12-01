@@ -159,6 +159,10 @@ rgpe::PatternReadResult MyPatEdAudioProcessor::loadPatternFile (const juce::File
 
     if (result.ok)
     {
+        // The chord lane (with key, scale and Pos) stays; a short pattern repeats under it
+        const int passes = rgpe::edit::keepChordLane (result.riff, riff);
+        if (passes > 1)
+            result.warnings.add ("Repeated " + juce::String (passes) + " times to cover the chords.");
         commitEdit ("Load " + result.riff.name, riff, result.riff);
         apvts.state.setProperty (lastDirId, file.getParentDirectory().getFullPathName(), nullptr);
         setCurrentPatternFile (file);

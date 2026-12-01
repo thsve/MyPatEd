@@ -108,7 +108,7 @@ namespace rgpe
         bool inputChordActive() const noexcept;
         void releaseLaneChord (juce::MidiBuffer& out, int sample);
         void syncLaneChord (const PlaySchedule&, int chordIndex, int sample, juce::MidiBuffer& out);
-        void sendPosition (int position, int sample, juce::MidiBuffer& out);
+        bool sendPosition (int position, int sample, juce::MidiBuffer& out);   // true if sent
         int lastSentPosition = -1;   // chord position last sent to RealGuitar (-1: send again)
         void publishHeld();
 

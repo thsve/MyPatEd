@@ -254,6 +254,35 @@ public:
             expect (rig.balanced(), "everything released on stop");
         }
 
+        beginTest ("Chord lane: a chord edited while it plays is sent again at once (notes or position)");
+        {
+            Riff riff;
+            riff.lengthTicks = 4 * q;
+            riff.chords = { { 0, 4 * q, *parseChord ("C") } };
+
+            Rig rig;
+            rig.player.setRiff (riff);
+            rig.run (2, 1000, [] (auto s) { return Rig::playingFrom (s); });
+            expectEquals (rig.count (true, 60), 1);
+
+            riff.chords[0].chord = *parseChord ("Am");   // same place, other chord
+            rig.player.setRiff (riff);
+            rig.run (2, 1000, [] (auto s) { return Rig::playingFrom (s); });
+            expectEquals (rig.count (false, 67), 1);       // C's G released
+            expectEquals (rig.count (true, 57), 1);        // Am's A down
+            expectEquals (rig.count (true, 60), 2);        // C played again as part of Am
+
+            riff.chords[0].position = 3;                   // same chord, new position: played again
+            rig.player.setRiff (riff);
+            rig.run (2, 1000, [] (auto s) { return Rig::playingFrom (s); });
+            expectEquals (rig.count (true, 57), 2);
+
+            rig.run (2, 1000, [] (auto s) { return Rig::playingFrom (s); });   // nothing new while it holds
+            expectEquals (rig.count (true, 57), 2);
+            rig.run (1, 100, [] (auto) { return TransportInfo {}; });
+            expect (rig.balanced());
+        }
+
         beginTest ("Chord lane: a chord played into the track takes over while it's held");
         {
             Riff riff;

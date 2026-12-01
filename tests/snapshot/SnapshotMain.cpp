@@ -2,7 +2,7 @@
 // MyPatEdSnapshot <out.png> [pattern.mid] [width height] [key ...]
 // Keys are pressed in the editor before the snapshot, e.g.  right  ctrl+a  shift+right  p  7
 // (names: left right up down del esc, or a single character; modifiers ctrl+ shift+ alt+)
-// bank=classic:<name> picks a RealGuitar user chord bank; key=N picks key N (scale * 12 + tonic) in the Key box menu, as a click would, and prints the ticks
+// picker renders the chord picker of the first chord to <out>-picker.png; bank=classic:<name> picks a RealGuitar user chord bank; key=N picks key N (scale * 12 + tonic) in the Key box menu, as a click would, and prints the ticks
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <iostream>
@@ -102,6 +102,32 @@ int main (int argc, char* argv[])
     juce::PNGImageFormat png;
     const bool ok = os.openedOk() && png.writeImageToStream (img, os);
     std::cout << (ok ? "wrote " : "failed ") << out.getFullPathName() << std::endl;
+
+    // The chord picker of the first chord, when asked for: <out>-picker.png
+    for (int i = 5; i < argc; ++i)
+        if (juce::String (argv[i]) == "picker")
+        {
+            std::function<ChordLane* (juce::Component&)> find = [&find] (juce::Component& c) -> ChordLane*
+            {
+                if (auto* l = dynamic_cast<ChordLane*> (&c)) return l;
+                for (auto* child : c.getChildren())
+                    if (auto* l = find (*child)) return l;
+                return nullptr;
+            };
+            if (auto* lane = find (*ed))
+                if (auto picker = lane->makePicker (0))
+                {
+                    struct Backdrop : juce::Component { void paint (juce::Graphics& g) override { g.fillAll (palette::panel); } } back;
+                    back.setSize (picker->getWidth(), picker->getHeight());
+                    back.addAndMakeVisible (*picker);
+                    const auto pickerImg = back.createComponentSnapshot (back.getLocalBounds(), true, 1.0f);
+                    const auto pickerFile = out.getSiblingFile (out.getFileNameWithoutExtension() + "-picker.png");
+                    pickerFile.deleteFile();
+                    juce::FileOutputStream ps (pickerFile);
+                    png.writeImageToStream (pickerImg, ps);
+                    back.removeAllChildren();
+                }
+        }
 
     // The Tools panel too (it opens in a call-out in the plugin): <out>-tools.png
     {
