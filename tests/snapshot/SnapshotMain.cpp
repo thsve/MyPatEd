@@ -2,7 +2,7 @@
 // MyPatEdSnapshot <out.png> [pattern.mid] [width height] [key ...]
 // Keys are pressed in the editor before the snapshot, e.g.  right  ctrl+a  shift+right  p  7
 // (names: left right up down del esc, or a single character; modifiers ctrl+ shift+ alt+)
-// strings runs "Convert all strums to strings"; key=N picks key N (scale * 12 + tonic) in the Key box menu, as a click would, and prints the ticks
+// bank=classic:<name> picks a RealGuitar user chord bank; key=N picks key N (scale * 12 + tonic) in the Key box menu, as a click would, and prints the ticks
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <iostream>
@@ -47,10 +47,11 @@ int main (int argc, char* argv[])
                                    { "shift+", juce::ModifierKeys::shiftModifier }, { "alt+", juce::ModifierKeys::altModifier } })
             if (spec.contains (name)) { mods |= flag; spec = spec.replace (name, ""); }
 
-        if (spec == "strings")
+        if (spec.startsWith ("bank="))
         {
+            p->setChordBankId (juce::String (argv[i]).fromFirstOccurrenceOf ("=", false, false));   // keeps the case
             if (auto* pe = dynamic_cast<MyPatEdAudioProcessorEditor*> (ed.get()))
-                pe->perform (MyPatEdAudioProcessorEditor::Command::strumsToStrings);
+                pe->repaint();
             continue;
         }
 

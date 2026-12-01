@@ -35,7 +35,7 @@ public:
     {
         undo = 1, redo, cut, copy, paste, duplicate, remove, clearAll, selectAll, deselect,
         quantizeStarts, quantizeEnds, defaultVelocity, mute, unmute, deoverlap, roundVelocity5,
-        roundVelocity10, loopFromSelection, clearLoop, strumsToStrings
+        roundVelocity10, loopFromSelection, clearLoop
     };
     void perform (Command);
 

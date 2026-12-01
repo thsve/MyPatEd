@@ -226,6 +226,43 @@ void MyPatEdAudioProcessor::setEditorSize (juce::Point<int> size)
     apvts.state.setProperty (editorHId, size.y, nullptr);
 }
 
+//==============================================================================
+namespace { const juce::Identifier chordBankId { "chordBank" }; }
+
+juce::String MyPatEdAudioProcessor::getChordBankId() const
+{
+    return apvts.state.getProperty (chordBankId).toString();
+}
+
+void MyPatEdAudioProcessor::setChordBankId (const juce::String& id)
+{
+    apvts.state.setProperty (chordBankId, id, nullptr);
+    ++chordBankVersion;
+}
+
+const rgpe::UserChordLibrary& MyPatEdAudioProcessor::getUserChords (bool steel)
+{
+    auto& lib = userChords[steel ? 1 : 0];
+    if (! lib.has_value())
+        lib = rgpe::readUserChords (rgpe::userChordFile (steel));
+    return *lib;
+}
+
+void MyPatEdAudioProcessor::reloadUserChords()
+{
+    userChords[0].reset();
+    userChords[1].reset();
+    ++chordBankVersion;
+}
+
+const rgpe::UserChordBank* MyPatEdAudioProcessor::getChordBank()
+{
+    const auto id = getChordBankId();
+    if (id.isEmpty())
+        return nullptr;
+    return getUserChords (id.startsWith ("steel:")).bank (id.fromFirstOccurrenceOf (":", false, false));
+}
+
 void MyPatEdAudioProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
     if (auto xml = apvts.copyState().createXml())
@@ -241,6 +278,7 @@ void MyPatEdAudioProcessor::setStateInformation (const void* data, int sizeInByt
             apvts.replaceState (juce::ValueTree::fromXml (*xml));
             restoreRiffFromState();
             undoManager.clearUndoHistory();
+            ++chordBankVersion;   // the bank choice comes with the state
         }
     }
 }

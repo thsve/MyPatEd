@@ -196,7 +196,7 @@ void PropertiesBar::paint (juce::Graphics& g)
         if (const auto* chord = riff.chordAt (st.tick))
         {
             const bool flats = riff.hasKey && keyUsesFlats (riff.keySharpsOrFlats);
-            if (const auto p = strokePitch (st.note, guitarVoicing (chord->chord, namingPosition (riff.positionOf (*chord)))))
+            if (const auto p = strokePitch (st.note, ctx.voicingFor (*chord)))
                 text = juce::String (noteName (p->pitch, ctx.settings.middleCOctave)) + "  string " + juce::String (p->string)
                      + " fret " + juce::String (p->fret) + "  (" + chordName (chord->chord, flats) + ")";
             else

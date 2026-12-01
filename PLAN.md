@@ -295,14 +295,15 @@ Uses the pattern's key (the Key box at the top of the chord lane, saved as the f
 - **Model** (`Chords.h`: `scaleSteps`, `keyChords`, `chordDegree`, `chordInKey`, `keyName`, `keyFullName`), unit-tested for all 108 keys. **Demo:** `docs/test-patterns/Key demo.mid` (C major: C | Am | F G7 | Bb); `MyPatEdTests --write-key-demo <file> [keyIndex]` writes it (e.g. 33 = A harmonic minor).
 - **Later, if needed:** keep the degrees when the key changes (C major → A minor), Dice for chord progressions.
 
-### Phase 7f: strums to strings (2026-11-30)
+### Phase 7g: RealGuitar user chord banks (2026-11-30)
 
-**Convert selected strums to strings** in the grid's right-click menu ("Convert all strums to strings" when nothing is selected). One undo step; the new strokes become the selection; a message tells how many were converted (when strums had no chord, the selection is cleared so the message shows).
+RealGuitar plays its own fingering for every chord it gets, and with a **User Chord bank** selected in RealGuitar (its Chord Editor) that is the user's fingering. Playback already followed it; now the note names and the Tab view can too.
 
-- **What converts:** Full, Slow and Top strums, up and down. Muted and Muted Top strums stay (String strokes have no muted sound), and so do the slide strums (String strokes can't play lower than the chord) and strums with no chord in the chord lane (no frets to read; the message counts them).
-- **Which strings:** the ones the Tab view shows for that strum with the chord there (and its chord position): strings 1–4 on **String 1–4**, the bass string on **Bass I**, and the string between on **Bass II** only when the chord's Bass II is that string. C (x32010): Bass I + String 4–1. E (022100): Bass I, Bass II (B on string 5), String 4–1. G (320003): Bass I + String 4–1 (its Bass II is on string 4, so string 5 is left out). Top strums: String 4–1.
-- **Timing:** down strums low string first, up strums high string first, each string 20 ticks later (slow strums 80; 1920 per quarter, ≈5 / 21 ms at 120 BPM), less when the strum is too short. All end with the strum, with its velocity and channel.
-- **Model:** `edit::strumsToStrings` (`RiffEdit`), unit-tested. The snapshot tool runs it with the argument `strings`.
+- **Read-only** from RealGuitar's file `%APPDATA%\MusicLab\RealGuitar[Steel]\6\UserChords.kgl` (undocumented binary; format in `model/UserChords.h`: banks with name and chords; per chord root, RealGuitar type number, bass, position 1–4 and the fret of each string). Editing and saving chords stays in RealGuitar.
+- **Choosing the bank:** chord lane right-click → **RealGuitar user chord bank** → None, or a bank of RealGuitar Classic or Steel String (RealGuitar's default bank is marked). It should be the bank selected in RealGuitar: the plugin can't see that, and RealGuitar has no MIDI command to switch banks. **Read the banks again** after editing chords in RealGuitar. Saved with the plugin state (not in patterns).
+- **What follows:** a chord with a user fingering in the bank for its position is marked `*` in the chord lane (as RealGuitar's Info bar does). Its note names and Tab view frets use that fingering: Bass I = its lowest string (as RealGuitar's manual says), Bass II = the next string up (a guess, to be checked). Other chords keep the plugin's own voicing.
+- **Chord picker:** a list of the bank's chords (name, position, shape); one click sets the chord and its position (Pattern pos. when it is the pattern's).
+- **Chord types:** RealGuitar numbers its types its own way (0 major, 1 6, 2 7 … 36 m … 69 sus2). All 30 were found with two test banks (`docs/UserChordTypes.md`); an unknown number is still recognised from the fingering when it fits exactly one type.
 
 ---
 

@@ -56,6 +56,13 @@ namespace rgpe
         int insertTick = 0;                    // where Paste goes (last click in the grid)
         std::function<void()> onChanged;       // riff or selection changed: repaint, update the bars
 
+        // The fingering the plugin assumes RealGuitar plays for a chord of the chord lane: from the
+        // RealGuitar user chord bank in use, or the plugin's own voicing (in the chord's position)
+        GuitarVoicing voicingFor (const ChordEvent& c) const
+        {
+            return chordVoicing (c.chord, namingPosition (working.riff.positionOf (c)), processor.getChordBank());
+        }
+
         // Sends the working riff to the processor without an undo step (while dragging)
         void live()
         {

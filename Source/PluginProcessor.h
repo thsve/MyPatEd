@@ -5,6 +5,9 @@
 #include "engine/PatternPlayer.h"
 #include "model/PatternFile.h"
 #include "model/Riff.h"
+#include "model/UserChords.h"
+
+#include <optional>
 
 // My RG Pattern Editor. Loads as an instrument with a silent stereo output and plays its pattern
 // as MIDI into RealGuitar (see PLAN.md). Incoming MIDI (the chords) passes through.
@@ -54,6 +57,16 @@ public:
     // Undo history of riff edits (kept while the plugin is loaded; cleared when a project loads)
     juce::UndoManager& getUndoManager() noexcept { return undoManager; }
 
+    // RealGuitar's user chord bank the plugin assumes RealGuitar uses (message thread; read-only,
+    // the files are RealGuitar's). Id: "classic:<bank>", "steel:<bank>" or "" (none). Saved with
+    // the plugin state, not in patterns.
+    juce::String getChordBankId() const;
+    void setChordBankId (const juce::String&);
+    const rgpe::UserChordBank* getChordBank();
+    const rgpe::UserChordLibrary& getUserChords (bool steel);
+    void reloadUserChords();                                  // after editing chords in RealGuitar
+    int getChordBankVersion() const noexcept { return chordBankVersion; }   // changes with bank or files
+
     // Where "Save As" starts: Documents\MyPatEd\Patterns (created when needed)
     static juce::File userPatternFolder();
 
@@ -91,6 +104,8 @@ public:
     static constexpr int previewVelocity = 100;
 
 private:
+    std::optional<rgpe::UserChordLibrary> userChords[2];     // classic, steel; read when first needed
+    int chordBankVersion = 0;
     rgpe::TransportInfo readTransport();
     void restoreRiffFromState();
 

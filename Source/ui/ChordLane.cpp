@@ -13,12 +13,40 @@ namespace
     {
     public:
         ChordPicker (Chord initial, int initialPosition, bool flatNames, int keyIndex,
+                     const UserChordBank* userBank, int patternPosition,
                      std::function<void (const Chord&, int)> changed,
                      std::function<void (const Chord&, int)> play,
                      std::function<void()> remove)
             : chord (initial), position (initialPosition), flats (flatNames), key (keyIndex),
               onChanged (std::move (changed)), onPlay (std::move (play)), onDelete (std::move (remove))
         {
+            // The RealGuitar user chord bank's chords (with their position)
+            if (userBank != nullptr && ! userBank->chords.empty())
+            {
+                bankBox.setTextWhenNothingSelected ("Chords in bank \"" + userBank->name + "\"");
+                bankBox.setTooltip ("Your RealGuitar user chords in this bank: picks the chord and its position");
+                for (size_t i = 0; i < userBank->chords.size(); ++i)
+                {
+                    const auto& u = userBank->chords[i];
+                    const auto text = u.known() ? chordName (u.chord, flats) + "   pos " + chordPositionName (u.position) + "   " + voicingOf (u).shape()
+                                                : "RealGuitar type " + juce::String (u.realGuitarType) + " (not known yet)";
+                    bankBox.addItem (text, (int) i + 1);
+                    bankBox.setItemEnabled ((int) i + 1, u.known());
+                }
+                bankBox.onChange = [this, userBank, patternPosition]
+                {
+                    const int i = bankBox.getSelectedId() - 1;
+                    if (updating || i < 0)
+                        return;
+                    const auto& u = userBank->chords[(size_t) i];
+                    chord = u.chord;
+                    position = u.position == patternPosition ? 0 : u.position;
+                    show();
+                    if (onChanged) onChanged (chord, position);
+                };
+                addAndMakeVisible (bankBox);
+            }
+
             // The key's own chords, one click each
             if (key >= 0)
                 for (const auto& c : keyChords (key))
@@ -87,7 +115,8 @@ namespace
             addAndMakeVisible (deleteButton);
 
             show();
-            setSize (key >= 0 ? 340 : 300, key >= 0 ? 134 : 104);
+            setSize (key >= 0 || bankBox.isVisible() ? 340 : 300,
+                     104 + (key >= 0 ? 30 : 0) + (bankBox.isVisible() ? 30 : 0));
         }
 
         void resized() override
@@ -99,6 +128,11 @@ namespace
                 const int w = keyRow.getWidth() / keyButtons.size();
                 for (auto* b : keyButtons)
                     b->setBounds (keyRow.removeFromLeft (w).reduced (1, 0));
+                r.removeFromTop (6);
+            }
+            if (bankBox.isVisible())
+            {
+                bankBox.setBounds (r.removeFromTop (24));
                 r.removeFromTop (6);
             }
             symbol.setBounds (r.removeFromTop (24));
@@ -174,7 +208,7 @@ namespace
         std::function<void()> onDelete;
 
         juce::TextEditor symbol;
-        juce::ComboBox rootBox, typeBox, bassBox, positionBox;
+        juce::ComboBox rootBox, typeBox, bassBox, positionBox, bankBox;
         juce::TextButton playButton { "Play" }, deleteButton { "Delete" };
     };
 }
@@ -295,6 +329,7 @@ void ChordLane::paint (juce::Graphics& g)
     const bool fl = flats();
     const int key = keyIndex();
     const juce::Colour outOfKey { 0xfff59e0b };   // amber: a chord outside the key
+    const auto* bank = ctx.processor.getChordBank();
 
     for (size_t i = 0; i < riff.chords.size(); ++i)
     {
@@ -313,6 +348,8 @@ void ChordLane::paint (juce::Graphics& g)
         // With a key, chromatic chords are spelled from their degree: bVII in C is Bb, not A#
         const auto degree = key >= 0 ? chordDegree (c.chord, key) : juce::String();
         auto name = chordName (c.chord, inKey ? fl : degree.startsWithChar ('b') ? true : degree.startsWithChar ('#') ? false : fl);
+        if (bank != nullptr && bank->find (c.chord, namingPosition (riff.positionOf (c))) != nullptr)
+            name << "*";   // a RealGuitar user chord, marked as RealGuitar marks it
         if (c.position > 0)
             name << "  (" << chordPositionName (c.position) << ")";   // its own position
         g.setColour (palette::text);
@@ -388,6 +425,7 @@ void ChordLane::openPicker (int index)
 
     auto picker = std::make_unique<ChordPicker> (
         event.chord, event.position, flats(), keyIndex(),
+        ctx.processor.getChordBank(), ctx.working.riff.chordPosition,
         [this, tick] (const Chord& c, int position)
         {
             for (size_t i = 0; i < ctx.working.riff.chords.size(); ++i)
@@ -447,6 +485,32 @@ void ChordLane::showMenu (int index, float x)
     m.addItem (7, "Transpose all chords up a semitone", any);
     m.addItem (8, "Transpose all chords down a semitone", any);
 
+    // RealGuitar's user chord banks: the one chosen here should be the one selected in RealGuitar
+    m.addSeparator();
+    juce::PopupMenu banks;
+    const auto current = ctx.processor.getChordBankId();
+    banks.addItem (100, "None (the plugin's own fingerings)", true, current.isEmpty());
+    for (int edition = 0; edition < 2; ++edition)
+    {
+        const bool steel = edition == 1;
+        const auto& lib = ctx.processor.getUserChords (steel);
+        banks.addSectionHeader (steel ? "RealGuitar Steel String" : "RealGuitar Classic");
+        if (lib.banks.empty())
+            banks.addItem (-1, lib.error.isNotEmpty() && ! lib.error.startsWith ("No user chords") ? lib.error
+                                                                                                    : juce::String ("(no user chord banks)"), false);
+        for (size_t b = 0; b < lib.banks.size() && b < 99; ++b)
+        {
+            const auto& bank = lib.banks[b];
+            const auto id = juce::String (steel ? "steel:" : "classic:") + bank.name;
+            banks.addItem (101 + edition * 100 + (int) b, bank.name + "  (" + juce::String ((int) bank.chords.size()) + ")"
+                                                              + (bank.name == lib.defaultBank ? "  default" : ""),
+                           true, id == current);
+        }
+    }
+    banks.addSeparator();
+    banks.addItem (99, "Read the banks again (after editing in RealGuitar)");
+    m.addSubMenu ("RealGuitar user chord bank", banks);
+
     m.showMenuAsync (juce::PopupMenu::Options().withMousePosition(), [this, index, x, safe = juce::Component::SafePointer (this)] (int id)
     {
         if (safe == nullptr || id == 0)
@@ -456,6 +520,29 @@ void ChordLane::showMenu (int index, float x)
         if (id == 6)
         {
             addChordAt (x);
+            return;
+        }
+
+        if (id == 99)
+        {
+            ctx.processor.reloadUserChords();
+            ctx.changed();
+            return;
+        }
+
+        if (id >= 100 && id < 400)
+        {
+            juce::String bankId;
+            if (id > 100)
+            {
+                const bool steel = id >= 201;
+                const auto& lib = ctx.processor.getUserChords (steel);
+                const auto b = (size_t) (id - (steel ? 201 : 101));
+                if (b < lib.banks.size())
+                    bankId = juce::String (steel ? "steel:" : "classic:") + lib.banks[b].name;
+            }
+            ctx.processor.setChordBankId (bankId);
+            ctx.changed();
             return;
         }
 

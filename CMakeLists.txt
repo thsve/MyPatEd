@@ -37,6 +37,7 @@ set(MYPATED_CORE_SOURCES
     Source/model/Chords.cpp
     Source/model/MidiTools.cpp
     Source/model/TabLayout.cpp
+    Source/model/UserChords.cpp
     Source/engine/PatternPlayer.cpp)
 
 target_sources(MyPatEd
@@ -89,6 +90,7 @@ if(MYPATED_BUILD_TESTS)
             tests/ChordTests.cpp
             tests/MidiToolsTests.cpp
             tests/TabLayoutTests.cpp
+            tests/UserChordTests.cpp
             ${MYPATED_CORE_SOURCES})
 
     target_include_directories(MyPatEdTests PRIVATE Source)

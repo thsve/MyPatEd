@@ -44,6 +44,7 @@ private:
     rgpe::EditContext& ctx;
     StrokeGrid& view;
     std::map<int, rgpe::GuitarVoicing> voicingCache;
+    int cacheBankVersion = -1;
 
     enum class Drag { none, move, lasso, erase } drag = Drag::none;
     rgpe::EditableRiff dragStart;

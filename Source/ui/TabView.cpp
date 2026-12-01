@@ -41,9 +41,14 @@ StrokeTab TabView::layoutOf (const Stroke& s)
     const auto& c = chord->chord;
     const int position = namingPosition (ctx.working.riff.positionOf (*chord));
     const int key = position * 1000000 + c.root * 10000 + c.type * 100 + (c.bass + 1);
+    if (cacheBankVersion != ctx.processor.getChordBankVersion())
+    {
+        voicingCache.clear();
+        cacheBankVersion = ctx.processor.getChordBankVersion();
+    }
     auto it = voicingCache.find (key);
     if (it == voicingCache.end())
-        it = voicingCache.emplace (key, guitarVoicing (c, position)).first;
+        it = voicingCache.emplace (key, ctx.voicingFor (*chord)).first;
     return tabFor (s, &it->second);
 }
 

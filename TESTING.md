@@ -332,24 +332,28 @@ The Key box (top left of the chord lane) now has a submenu per tonic with 9 scal
 | 6 Transpose menu | OK |
 | 7 Undo | OK |
 
-## Phase 7f: strums to strings
+## Phase 7g: RealGuitar user chord banks
 
-Normal setup. Load `docs/test-patterns/Strum demo.mid` (G | D).
+Normal setup, RealGuitar Classic. In RealGuitar's User Chords (Chord Editor) select the bank **Close 7** (E7, Em7, F7, Fm7, F#7, F#m7, G7, Gm7, all in position I).
 
-1. **All strums:** nothing selected, right-click the grid → **Convert all strums to strings**. The full, top and slow strums become String 1–4 and Bass strokes, staggered like a strum (down: Bass I first, up: String 1 first). The muted strum stays a strum, and so does the slide strum (show it with More rows). The new strokes are selected. Play: it sounds like before, string by string (the slow strum more spread).
-2. **The strings match the Tab view:** before converting, look at the G full strum in the Tab view: all six strings, 3-2-0-0-0-3 from string 6 up. After converting, the same frets one stroke per string, except string 5: G's Bass II is on string 4, so string 5 has no stroke to go to. An E chord keeps all six (Bass II = B on string 5).
-3. **Selection only:** Ctrl+Z, select one strum, right-click → **Convert selected strums to strings**: only that one changes.
-4. **No chord:** New pattern, draw a Full ↓ strum, convert: the strum stays, the selection is cleared, and the message under the grid says it has no chord.
-5. **Chord position:** add a chord, set Pos III, convert a full strum: the note names on the new strokes are those of position III.
-6. **Undo:** one Ctrl+Z brings the strums back.
+1. **Choose the bank:** chord lane right-click → **RealGuitar user chord bank**: the RealGuitar Classic banks are listed with their number of chords (5th chords, Amaj std - I vi IV V, Amaj std p2, Close 7, My Bank, My Bank 1); Steel String says it has none. Pick **Close 7**: it is ticked when you open the menu again.
+2. **Marked chords:** load `docs/test-patterns/Key demo.mid`: G7 shows as `G7*`, the other chords without `*`.
+3. **Tab view and names:** switch to Tab: the G7 strums show 3-5-5-4-6-3 from string 6 up (the bank's barre), not the plugin's own 3-2-0-0-0-1. In the Strokes view the Bass II stroke under G7 is named D2 (string 5 fret 5). Play: compare with RealGuitar's fretboard, especially Bass II (the plugin guesses the next string up from Bass I).
+4. **Picker:** double-click a chord: a box "Chords in bank "Close 7"" lists E7, Em7 … with position and shape. Pick F#m7: the chord becomes `F#m7*` (Pattern pos.).
+5. **Positions:** pick the bank **Amaj std - I vi IV V** (select it in RealGuitar too) and add a D chord. Pos I: `D*`, Tab 5-5-7-7-7-5 from string 6 up. Pos II: `D*`, strings 4–1 only, 7-7-7-10. Pos III: plain `D` (the bank has no D in position III), the plugin's own fingering.
+6. **Read again:** change a fingering in RealGuitar's Chord Editor and save; in the plugin choose **Read the banks again**: the Tab view follows.
+7. **Saved:** save and reopen the Cubase project: the bank is still chosen. **None** goes back to the plugin's own fingerings.
+8. **Check sheet:** make the `Types` bank as described in `docs/UserChordTypes.md` and tell me when it is saved.
 
-**Result 2026-11-30:** all checks passed in Cubase and Unify 2.
+**Result 2026-12-01:** checks 1–7 passed. Check 8: the `Types` and `Types2` banks gave all 30 RealGuitar type numbers (docs/UserChordTypes.md).
 
 | Check | Result |
 |---|---|
-| 1 All strums | OK |
-| 2 Strings match the Tab view | OK |
-| 3 Selection only | OK |
-| 4 No chord | OK |
-| 5 Chord position | OK |
-| 6 Undo | OK |
+| 1 Choose the bank | OK |
+| 2 Marked chords | OK |
+| 3 Tab view and names | OK |
+| 4 Picker | OK |
+| 5 Positions | OK |
+| 6 Read again | OK |
+| 7 Saved | OK |
+| 8 Check sheet (Types bank) | done (Types + Types2, all 30 type numbers known) |

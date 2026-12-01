@@ -1,5 +1,4 @@
 #include "model/RiffEdit.h"
-#include "model/TabLayout.h"
 
 #include <algorithm>
 #include <cmath>
@@ -560,78 +559,6 @@ namespace rgpe
             }
 
             e.riff.setKeyIndex (keyIndex);
-        }
-
-        StringsResult strumsToStrings (EditableRiff& e)
-        {
-            StringsResult result;
-            const bool all = ! e.anySelected();
-            std::vector<Stroke> strokes, added;
-            std::vector<char> selected;
-
-            for (size_t i = 0; i < e.riff.strokes.size(); ++i)
-            {
-                const auto& s = e.riff.strokes[i];
-                const bool chosen = all || e.selected[i] != 0;
-                const auto* info = findStroke (s.note);
-                const bool strum = info != nullptr && (info->group == StrokeGroup::full || info->group == StrokeGroup::slow
-                                                       || info->group == StrokeGroup::top);
-
-                std::vector<std::pair<int, int>> strings;   // (string, stroke note)
-                const auto* chord = chosen && strum ? e.riff.chordAt (s.tick) : nullptr;
-
-                if (chosen && strum && chord == nullptr)
-                    ++result.withoutChord;
-
-                if (chord != nullptr)
-                {
-                    const auto v = guitarVoicing (chord->chord, namingPosition (e.riff.positionOf (*chord)));
-                    for (const auto& m : tabFor (s, &v).marks)
-                    {
-                        if (m.string <= 4)                    strings.push_back ({ m.string, 14 - m.string });   // String 1..4 = 13..10
-                        else if (m.string == v.bass1String)   strings.push_back ({ m.string, 9 });               // Bass I
-                        else if (m.string == v.bass2String)   strings.push_back ({ m.string, 8 });               // Bass II
-                    }
-                }
-
-                if (strings.empty())
-                {
-                    strokes.push_back (s);
-                    selected.push_back (all ? 0 : e.selected[i]);
-                    continue;
-                }
-
-                // Down: low string first; up: high string first
-                const bool down = info->direction != StrokeDirection::up;
-                std::sort (strings.begin(), strings.end(), [down] (auto a, auto b) { return down ? a.first > b.first : a.first < b.first; });
-
-                const int count = (int) strings.size();
-                const int step = juce::jmin (info->group == StrokeGroup::slow ? slowStrumSpread : strumSpread,
-                                             juce::jmax (0, (s.length - 1) / count));
-                for (int k = 0; k < count; ++k)
-                {
-                    auto n = s;
-                    n.note = strings[(size_t) k].second;
-                    n.tick = s.tick + k * step;
-                    n.length = s.end() - n.tick;
-                    added.push_back (n);
-                }
-                ++result.converted;
-            }
-
-            if (result.converted == 0)
-                return result;
-
-            for (const auto& n : added)
-            {
-                strokes.push_back (n);
-                selected.push_back (1);   // the new strokes become the selection
-            }
-
-            e.riff.strokes = std::move (strokes);
-            e.selected = std::move (selected);
-            e.normalise();
-            return result;
         }
 
         void setLoopArea (EditableRiff& e, int start, int end)
