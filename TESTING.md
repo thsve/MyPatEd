@@ -441,3 +441,26 @@ In the chord bank editor:
 6. **Undo:** click a few frets, change the type, Put in bank, Import a line, delete a chord. Ctrl+Z steps back one edit at a time (the status says what was undone); Ctrl+Shift+Z or Ctrl+Y goes forward again; the Undo / Redo buttons do the same. After undoing everything back to what was read, the amber "unsaved" dot by Save is gone.
 
 **Result 2026-12-02:** checks 5 (grey rings) and 6 (undo / redo) passed; phase 9b done.
+
+## Phase 10: chord shape over the pattern
+
+1. **On / off:** load `docs/test-patterns/Chord names demo.mid`, press **Shape** (tool row): a small fretboard appears over the String / Bass rows at the left. Right-click → Show the chord shape switches it too (ticked when on).
+2. **Rows = strings:** C: String 1 row 3/E3 (open, ring at the nut), String 2 R/C3 at fret 1, String 3 5/G2 open, String 4 3/E2 at fret 2, Bass II 5/G1 at fret 3, Bass I R/C2 at fret 3 (ringed). The note names on the strokes match the dots on their rows.
+3. **Which chord:** move the mouse over bar 2: it shows Am; back over bar 1: C. Select a stroke in bar 2: Am stays while the mouse moves elsewhere. Play: it follows the chord lane.
+4. **Drag:** drag the fretboard sideways: it moves and stays there; the strokes under its old place are reachable.
+5. **User chords:** choose the bank "Close 7" and load `Key demo.mid`: over G7 the name shows `G7*` and your barre (3 5 5 4 6 3).
+6. **Positions:** Pos III: the fretboard shows the higher shape with fret numbers from its lowest fret.
+7. **Small window (1040 × 600):** the tool row fits (Shape, Follow, Feedback), the dots get smaller but stay readable.
+
+**Result 2026-12-02:** checks 2, 3, 5, 6, 7 passed. Check 1: the overlay covered the strokes too much and showed things that aren't needed (chord name, fret grid). Check 4: it should move with the chord. Changed: more transparent, no chord name, no fret grid, a fret number beside each dot; drawn at the start of the chord it shows, dragging shifts it relative to that.
+
+8. **New look:** the strokes under the overlay stay readable; each dot has its fret number beside it (C: 0, 1, 0, 2, 3, 3 from String 1 down); no chord name, no fret lines.
+9. **Follows the chord:** move the mouse from bar 1 (C) to bar 2 (Am): the overlay jumps to the start of bar 2. Drag it a little to the right: in both bars it sits that much after the chord's start. Play: it moves along with the chord lane.
+
+**Result 2026-12-02 (second try):** checks 1 and 8 passed. Check 4 / 9: the user wanted the chord lane's selection to follow the transport, and the shape to follow the selected chord, left-aligned with it. Changed accordingly (no mouse / stroke following, no dragging).
+
+10. **Selected chord:** Shape on, transport stopped: nothing selected in the chord lane, no shape. Click Am in the lane: it is highlighted, the shape sits at the start of bar 2 showing Am. Click C: it moves to bar 1.
+11. **Follows the transport:** play: the lane's highlight moves from chord to chord with the playhead, the shape jumps with it, always at the start of the highlighted chord. Stop: the last chord stays selected.
+12. **Clicks through:** click a stroke under the shape: it is selected and plays (the shape doesn't catch the click).
+
+**Result 2026-12-02 (third try):** checks 10, 11 and 12 passed; phase 10 done.

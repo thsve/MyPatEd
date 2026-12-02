@@ -85,6 +85,12 @@ private:
     int cacheBankVersion = -1;                          // cleared when the user chord bank changes
     const rgpe::GuitarVoicing& voicingFor (const rgpe::ChordEvent&);   // in the chord's position
     juce::String strokeText (const rgpe::Stroke&);
+
+    // The chord shape overlay: a small fretboard over the String 1-4 / Bass II / Bass I rows, each
+    // string on the row of the stroke that plays it, fingers only (degree, note, fret). It shows the
+    // chord lane's selected chord (which follows the playhead while playing), at that chord's start.
+    const rgpe::ChordEvent* shapeChord() const;
+    void paintShape (juce::Graphics&);
     int loopDownTick = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (StrokeGrid)

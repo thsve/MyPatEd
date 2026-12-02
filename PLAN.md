@@ -335,6 +335,18 @@ RealGuitar's own Chord Editor is awkward to use, so the plugin gets its own edit
 
 ---
 
+### Phase 10: chord shape over the pattern (2026-12-02)
+
+At the user's sketch: the chord's fingering superimposed on the String / Bass rows of the Strokes view.
+
+- **Shape** button in the tool row (and right-click → Show the chord shape). The tool row was tightened to make room (tool buttons 49 px, snap 82, New vel 94, Follow 80, Feedback 96); checked at 1040 and 1180 px.
+- **What it draws** (`StrokeGrid::paintShape`): a small fretboard over the String 1–4, Bass II and Bass I rows. Each string lies on the row of the stroke that plays it: String 1–4 on strings 1–4, Bass II and Bass I on the strings of the voicing's basses (C: Bass I = C on string 5, Bass II = G on string 6). Fingers only (no hints): teal dots with degree and note name and their fret number beside them, open strings as rings at the left, muted strings as x, Bass I ringed. After the first host test (at the user's request): more transparent, no chord name and no fret grid; the dots keep their places along the neck (from the nut when the shape lies within fret 5, else from its lowest fret).
+- **Which chord:** the chord lane's **selected chord** (shared as `EditContext::selectedChord`). While playing, the editor's timer selects the chord at the playhead, so the lane's highlight and the shape follow the transport; stopped, a click in the lane selects one. No chord selected: no shape. The fingering is the one the note names use (the user chord bank's, else the plugin's own voicing, in the chord's position).
+- **Where:** left-aligned with the selected chord's start (kept inside the grid). Clicks go through it to the strokes (no dragging; changed after the second host test, at the user's request, from following the mouse / selected stroke and a drag offset).
+- The snapshot tool takes `shape`.
+
+---
+
 ## 8. Open questions
 
 

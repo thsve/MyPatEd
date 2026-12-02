@@ -56,6 +56,13 @@ int main (int argc, char* argv[])
             continue;
         }
 
+        if (spec == "shape")
+        {
+            if (auto* pe = dynamic_cast<MyPatEdAudioProcessorEditor*> (ed.get()))
+                pe->perform (MyPatEdAudioProcessorEditor::Command::toggleShape);
+            continue;
+        }
+
         if (spec.startsWith ("key="))
         {
             std::function<MenuBox* (juce::Component&)> find = [&find] (juce::Component& c) -> MenuBox*

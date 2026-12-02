@@ -3,6 +3,7 @@
 #include <cmath>
 #include <numeric>
 
+#include "model/ChordRules.h"
 #include "model/StrokeMap.h"
 #include "ui/StrokeColours.h"
 
@@ -824,6 +825,9 @@ void StrokeGrid::paint (juce::Graphics& g)
                           gb.toNearestInt(), juce::Justification::centred, 2);
     }
 
+    if (ctx.settings.showShape)
+        paintShape (g);
+
     // Playhead
     const auto& player = ctx.processor.getPlayer();
     if (player.isRunning())
@@ -831,5 +835,135 @@ void StrokeGrid::paint (juce::Graphics& g)
         const float x = xForTick (player.getPatternTick());
         g.setColour (palette::accent);
         g.fillRect (x - 0.75f, gb.getY(), 1.5f, gb.getHeight());
+    }
+}
+
+//==============================================================================
+const ChordEvent* StrokeGrid::shapeChord() const
+{
+    // The chord lane's selected chord (the editor selects the one at the playhead while playing)
+    const auto& chords = ctx.working.riff.chords;
+    const int i = ctx.selectedChord;
+    return i >= 0 && i < (int) chords.size() ? &chords[(size_t) i] : nullptr;
+}
+
+void StrokeGrid::paintShape (juce::Graphics& g)
+{
+    const auto* chord = shapeChord();
+    if (chord == nullptr)
+        return;
+
+    const auto& voicing = voicingFor (*chord);
+    const bool rare = ctx.settings.showRareRows;
+    const auto gb = gridBounds();
+    const float rowH = rowHeight();
+
+    // Each row and the string / fret it plays: String 1-4, and the strings of Bass II and Bass I
+    struct RowString { int note, string, fret; };
+    const RowString rows[] = { { 13, 1, voicing.fret[0] }, { 12, 2, voicing.fret[1] }, { 11, 3, voicing.fret[2] },
+                               { 10, 4, voicing.fret[3] }, { 8, voicing.bass2String, voicing.bass2Fret },
+                               { 9, voicing.bass1String, voicing.bass1Fret } };
+
+    float top = 1.0e9f, bottom = -1.0e9f;
+    int lowFret = 99, highFret = 0;
+    for (const auto& r : rows)
+    {
+        const int row = rowForNote (r.note, rare);
+        if (row < 0)
+            continue;
+        top = juce::jmin (top, gb.getY() + (float) row * rowH);
+        bottom = juce::jmax (bottom, gb.getY() + (float) (row + 1) * rowH);
+        if (r.fret > 0)
+        {
+            lowFret = juce::jmin (lowFret, r.fret);
+            highFret = juce::jmax (highFret, r.fret);
+        }
+    }
+    if (bottom < top)
+        return;
+
+    // The dots keep their places along the neck (no fret lines): from the nut for low shapes,
+    // else from the shape's lowest fret; each dot has its fret number beside it
+    const int first = highFret <= 5 ? 1 : lowFret;
+    const int count = juce::jmax (4, highFret - first + 1);
+    const float d = juce::jlimit (12.0f, 26.0f, rowH - 3.0f);   // dot size
+    const float colW = d + 12.0f;                               // dot and its fret number
+    const float nutW = d + 12.0f;                               // open / muted strings
+    const float width = nutW + (float) count * colW + 4.0f;
+
+    // Left-aligned with the chord it shows (kept inside the grid)
+    const float wanted = xForTick (chord->tick) + 2.0f;
+    const float x = width >= gb.getWidth() - 4.0f ? gb.getX() + 2.0f
+                                                   : juce::jlimit (gb.getX() + 2.0f, gb.getRight() - width - 2.0f, wanted);
+    const juce::Rectangle<float> shapeArea { x, top, width, bottom - top };
+
+    g.setColour (palette::well.withAlpha (0.42f));
+    g.fillRoundedRectangle (shapeArea, 6.0f);
+    g.setColour (palette::accent.withAlpha (0.22f));
+    g.drawRoundedRectangle (shapeArea.reduced (0.5f), 6.0f, 1.0f);
+
+    for (const auto& r : rows)
+    {
+        const int row = rowForNote (r.note, rare);
+        if (row < 0)
+            continue;
+        const float y = gb.getY() + ((float) row + 0.5f) * rowH;
+
+        // The string, faint
+        g.setColour (palette::strokeString.withAlpha (0.3f));
+        g.fillRect (x + nutW * 0.5f, y - 0.5f, width - nutW * 0.5f - 4.0f, 1.0f);
+
+        if (r.fret < 0)
+        {
+            g.setColour (palette::strokeMuted.withAlpha (0.9f));
+            g.setFont (juce::FontOptions (13.0f, juce::Font::bold));
+            g.drawText ("x", juce::Rectangle<float> (x, y - rowH / 2.0f, nutW - 10.0f, rowH), juce::Justification::centred, false);
+            continue;
+        }
+
+        const int pitch = GuitarVoicing::openStringPitch (r.string) + r.fret;
+        const auto degree = degreeLabel (chord->chord, pitch % 12);
+        const auto name = juce::String (noteName (pitch, ctx.settings.middleCOctave));
+        const float cx = r.fret == 0 ? x + 2.0f + d / 2.0f
+                                     : x + nutW + (float) (r.fret - first) * colW + 2.0f + d / 2.0f;
+        const auto dot = juce::Rectangle<float> (d, d).withCentre ({ cx, y });
+
+        if (r.fret == 0)
+        {
+            g.setColour (palette::well.withAlpha (0.6f));
+            g.fillEllipse (dot);
+            g.setColour (palette::accent.withAlpha (0.9f));
+            g.drawEllipse (dot.reduced (1.0f), 1.5f);
+        }
+        else
+        {
+            g.setColour (palette::accent.withAlpha (0.82f));
+            g.fillEllipse (dot);
+        }
+        if (r.note == 9)   // Bass I: ringed, as in the chord bank editor
+        {
+            g.setColour (palette::text.withAlpha (0.85f));
+            g.drawEllipse (dot.expanded (2.0f), 1.5f);
+        }
+
+        g.setColour (r.fret == 0 ? palette::accent : palette::well);
+        if (degree.isNotEmpty() && d >= 18.0f)
+        {
+            g.setFont (juce::FontOptions (juce::jmin (11.0f, d * 0.45f), juce::Font::bold));
+            g.drawText (degree, dot.withTrimmedBottom (d * 0.42f).expanded (6.0f, 0.0f).translated (0.0f, 1.5f), juce::Justification::centred, false);
+            g.setFont (juce::FontOptions (juce::jmin (9.0f, d * 0.36f), juce::Font::bold));
+            g.drawText (name, dot.withTrimmedTop (d * 0.55f).expanded (6.0f, 0.0f).translated (0.0f, -1.5f), juce::Justification::centred, false);
+        }
+        else
+        {
+            g.setFont (juce::FontOptions (juce::jmin (10.0f, d * 0.5f), juce::Font::bold));
+            g.drawText (degree.isNotEmpty() ? degree : name, dot.expanded (6.0f, 0.0f), juce::Justification::centred, false);
+        }
+
+        // The fret number, beside the dot
+        g.setColour (palette::text.withAlpha (0.9f));
+        g.setFont (juce::FontOptions (10.0f, juce::Font::bold));
+        g.drawText (juce::String (r.fret), juce::Rectangle<float> (dot.getRight() + (r.note == 9 ? 3.0f : 1.0f), y - d / 2.0f - 1.0f, 12.0f, 11.0f),
+                    juce::Justification::centredLeft, false);
     }
 }

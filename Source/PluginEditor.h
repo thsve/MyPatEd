@@ -36,7 +36,7 @@ public:
     {
         undo = 1, redo, cut, copy, paste, duplicate, remove, clearAll, selectAll, deselect,
         quantizeStarts, quantizeEnds, defaultVelocity, mute, unmute, deoverlap, roundVelocity5,
-        roundVelocity10, loopFromSelection, clearLoop
+        roundVelocity10, loopFromSelection, clearLoop, toggleShape
     };
     void perform (Command);
 
@@ -80,7 +80,7 @@ private:
     std::array<juce::TextButton, 7> toolButtons;
     juce::ComboBox snapBox;
     juce::Slider newVelocityBox;
-    juce::TextButton followButton { "Follow" }, feedbackButton { "Feedback" };
+    juce::TextButton followButton { "Follow" }, feedbackButton { "Feedback" }, shapeButton { "Shape" };
 
     // Second row, right of the properties: pattern length, time signature, more rows
     juce::ComboBox barsBox, sigBox, positionBox;

@@ -32,6 +32,7 @@ namespace rgpe
         NoteDisplay noteDisplay = NoteDisplay::pitch;
         View view = View::strokes;
         int middleCOctave = 3;                 // 3: RealGuitar and Cubase (60 = C3); 4: 60 = C4
+        bool showShape = false;                // the selected chord's shape over the String / Bass rows (Shape button)
 
         // Tools panel (phase 6): kept while the window is open
         tools::DiceSettings dice;
@@ -54,6 +55,7 @@ namespace rgpe
         EditableRiff working;
         EditSettings settings;
         int insertTick = 0;                    // where Paste goes (last click in the grid)
+        int selectedChord = -1;                // the chord lane's selected chord (follows the playhead while playing)
         std::function<void()> onChanged;       // riff or selection changed: repaint, update the bars
 
         // The fingering the plugin assumes RealGuitar plays for a chord of the chord lane: from the

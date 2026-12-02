@@ -164,6 +164,12 @@ MyPatEdAudioProcessorEditor::MyPatEdAudioProcessorEditor (MyPatEdAudioProcessor&
     feedbackButton.onClick = [this] { ctx.settings.feedback = feedbackButton.getToggleState(); };
     addAndMakeVisible (feedbackButton);
 
+    shapeButton.setClickingTogglesState (true);
+    shapeButton.setTooltip ("Shape: the selected chord's fingering over the String / Bass rows, each string on the row of the stroke "
+                            "that plays it. Click a chord in the chord lane to select it; while playing it follows the playhead");
+    shapeButton.onClick = [this] { ctx.settings.showShape = shapeButton.getToggleState(); grid.repaint(); };
+    addAndMakeVisible (shapeButton);
+
     // ---- Second row (right part)
     for (auto b : barChoices)
         barsBox.addItem (barText (b), b);
@@ -479,6 +485,9 @@ void MyPatEdAudioProcessorEditor::perform (Command c)
                 ctx.apply ("Loop area", [g] (EditableRiff& e) { edit::loopAreaFromSelection (e, g); });
             break;
         case Command::clearLoop: ctx.apply ("Clear loop area", [] (EditableRiff& e) { edit::setLoopArea (e, 0, 0); }); break;
+        case Command::toggleShape:
+            shapeButton.setToggleState (! shapeButton.getToggleState(), juce::sendNotification);
+            break;
     }
 }
 
@@ -530,6 +539,7 @@ void MyPatEdAudioProcessorEditor::showContextMenu()
     m.addItem ((int) C::loopFromSelection, "Loop area from selection\tP", sel);
     m.addItem ((int) C::clearLoop, "Clear loop area", w.riff.hasLoopArea());
     m.addSeparator();
+    m.addItem ((int) C::toggleShape, "Show the chord shape", true, ctx.settings.showShape);
 
     // What is written on the strokes
     using ND = NoteDisplay;
@@ -813,6 +823,20 @@ void MyPatEdAudioProcessorEditor::timerCallback()
     const int out = d.notesOut.load(), in = d.notesIn.load();
     const auto held = player.getHeldChord();
 
+    // While playing, the chord lane's selection follows the playhead (the grid's chord shape shows it)
+    if (running)
+    {
+        const auto& chords = ctx.working.riff.chords;
+        const auto* atPlayhead = ctx.working.riff.chordAt ((int) tick);
+        const int index = atPlayhead != nullptr ? (int) (atPlayhead - chords.data()) : ctx.selectedChord;
+        if (index != ctx.selectedChord)
+        {
+            ctx.selectedChord = index;
+            chordLane.repaint();
+            grid.repaint();
+        }
+    }
+
     if (running != lastRunning || out != lastNotesOut || in != lastNotesIn || held != lastHeld
         || (running && std::abs (tick - lastTick) > ticksPerQuarter / 8))
         repaint (statusArea);
@@ -959,13 +983,14 @@ void MyPatEdAudioProcessorEditor::resized()
     auto p = patternArea.reduced (10, 8);
     auto row1 = p.removeFromTop (30);
     for (auto& b : toolButtons)
-        b.setBounds (row1.removeFromLeft (54));
-    row1.removeFromLeft (10);
-    snapBox.setBounds (row1.removeFromLeft (90).reduced (0, 3));
+        b.setBounds (row1.removeFromLeft (49));
+    row1.removeFromLeft (8);
+    snapBox.setBounds (row1.removeFromLeft (82).reduced (0, 3));
     row1.removeFromLeft (6);
-    newVelocityBox.setBounds (row1.removeFromLeft (100).reduced (0, 3));
-    feedbackButton.setBounds (row1.removeFromRight (104));
-    followButton.setBounds (row1.removeFromRight (90));
+    newVelocityBox.setBounds (row1.removeFromLeft (94).reduced (0, 3));
+    feedbackButton.setBounds (row1.removeFromRight (96));
+    followButton.setBounds (row1.removeFromRight (80));
+    shapeButton.setBounds (row1.removeFromRight (72));
 
     // Row 2: properties of the selection; pattern length, time signature, more rows on the right
     p.removeFromTop (4);

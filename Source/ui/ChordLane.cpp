@@ -294,7 +294,7 @@ namespace
 }
 
 //==============================================================================
-ChordLane::ChordLane (EditContext& c, StrokeGrid& g) : ctx (c), grid (g)
+ChordLane::ChordLane (EditContext& c, StrokeGrid& g) : ctx (c), grid (g), selected (c.selectedChord)
 {
     setWantsKeyboardFocus (true);
     setTooltip ("Chords sent to RealGuitar while the pattern plays. Double-click to add, double-click a chord to edit. "
@@ -492,6 +492,7 @@ void ChordLane::addChordAt (float x)
     int index = -1;
     ctx.apply ("Add chord", [&] (EditableRiff& e) { index = edit::setChord (e, t, juce::jmax (beat, end - t), chord); });
     selected = index;
+    grid.repaint();
     openPicker (index);
 }
 
@@ -546,6 +547,7 @@ std::unique_ptr<juce::Component> ChordLane::makePicker (int index)
                     const int idx = (int) i;
                     ctx.apply ("Delete chord", [idx] (EditableRiff& e) { edit::deleteChord (e, idx); });
                     selected = -1;
+                    grid.repaint();
                     break;
                 }
         });
@@ -662,6 +664,7 @@ void ChordLane::showMenu (int index, float x)
             case 2:
                 ctx.apply ("Delete chord", [index] (EditableRiff& e) { edit::deleteChord (e, index); });
                 selected = -1;
+                grid.repaint();
                 break;
             case 3:
             {
@@ -709,12 +712,15 @@ void ChordLane::mouseDown (const juce::MouseEvent& e)
     if (e.mods.isPopupMenu())
     {
         selected = i;
+        grid.repaint();
         repaint();
         showMenu (i, e.position.x);
         return;
     }
 
     selected = i;
+
+    grid.repaint();
     repaint();
 
     if (i >= 0)
@@ -754,6 +760,7 @@ void ChordLane::mouseDrag (const juce::MouseEvent& e)
         for (size_t k = 0; k < ctx.working.riff.chords.size(); ++k)
             if (ctx.working.riff.chords[k].tick == newTick)
                 selected = (int) k;
+        grid.repaint();
     }
 }
 
@@ -784,12 +791,14 @@ bool ChordLane::keyPressed (const juce::KeyPress& key)
         const int index = selected;
         ctx.apply ("Delete chord", [index] (EditableRiff& e) { edit::deleteChord (e, index); });
         selected = -1;
+        grid.repaint();
         return true;
     }
 
     if (key.getKeyCode() == juce::KeyPress::escapeKey && selected >= 0)
     {
         selected = -1;
+        grid.repaint();
         repaint();
         return true;
     }

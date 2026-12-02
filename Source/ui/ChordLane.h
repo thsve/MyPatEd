@@ -82,7 +82,7 @@ private:
     MenuBox keyBox;
     bool updating = false;
 
-    int selected = -1;
+    int& selected;   // ctx.selectedChord: shared with the stroke grid's chord shape
     enum class Drag { none, move, resize } drag = Drag::none;
     rgpe::EditableRiff dragStart;
     float downX = 0.0f;
