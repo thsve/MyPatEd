@@ -12,7 +12,8 @@
 //  - right: the chord (root, type, bass, position), the fretboard, the shape as text and the checks;
 //    "Put in bank" adds it or replaces the one for the same chord and position
 //  - bottom: what changed, Reload, Save to RealGuitar
-// Changes stay here until saved. The plugin re-reads the banks after saving.
+// Changes stay here until saved. The plugin re-reads the banks after saving. Ctrl+Z / Ctrl+Shift+Z
+// (or Ctrl+Y) and the Undo / Redo buttons step through the edits.
 class ChordBankEditor final : public juce::Component
 {
 public:
@@ -21,9 +22,10 @@ public:
 
     void paint (juce::Graphics&) override;
     void resized() override;
+    bool keyPressed (const juce::KeyPress&) override;
 
     bool hasUnsavedChanges() const noexcept { return dirty; }
-    static constexpr int defaultWidth = 1000, defaultHeight = 620;
+    static constexpr int defaultWidth = 1120, defaultHeight = 700;
 
     class Fretboard;
 
@@ -46,6 +48,23 @@ private:
     void save();
     void reload();
     void setDirty (const juce::String& what);
+
+    // Edit history: the banks, the selection and the chord being edited, before each edit
+    struct State
+    {
+        rgpe::UserChordLibrary lib;
+        int bank = -1, chord = -1;
+        rgpe::UserChord current;
+        juce::String what;
+    };
+    std::vector<State> undoStack, redoStack;
+    juce::MemoryBlock savedBytes;     // the file as read or last saved: undoing back to it is "no changes"
+    State stateNow (const juce::String& what) const;
+    void pushUndo (const juce::String& what);
+    void undo();
+    void redo();
+    void restore (const State&);
+    void updateUndoButtons();
     void setStatus (const juce::String&, bool error = false);
     rgpe::UserChordBank* bank();
     juce::String chordLine (const rgpe::UserChord&) const;
@@ -76,6 +95,7 @@ private:
     juce::TextButton putButton { "Put in bank" }, playButton { "Play" };
 
     juce::Label statusLabel;
+    juce::TextButton undoButton { "Undo" }, redoButton { "Redo" };
     juce::TextButton reloadButton { "Reload" }, saveButton { "Save to RealGuitar" };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ChordBankEditor)

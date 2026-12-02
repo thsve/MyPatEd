@@ -126,6 +126,13 @@ public:
     std::function<void()> onChange;
     static constexpr int frets = 15;
 
+    // The chord the fingers are checked against: chord notes teal with their degree, others red,
+    // the lowest note ringed (Bass I); faint dots where the chord's notes are, stronger for the
+    // notes the fingering still needs
+    Chord chord;
+    bool chordKnown = false;
+    std::vector<int> missingRequired;
+
     void paint (juce::Graphics& g) override
     {
         const auto a = board();
@@ -133,6 +140,7 @@ public:
         g.fillRoundedRectangle (getLocalBounds().toFloat(), 6.0f);
 
         const float colW = columnWidth(), rowH = a.getHeight() / 6.0f;
+        const float dotSize = juce::jmin (rowH - 3.0f, colW + 6.0f);
 
         // Inlays
         g.setColour (palette::panelLight);
@@ -157,52 +165,141 @@ public:
             if (f > 0)
             {
                 g.setColour (palette::textDim);
-                g.setFont (juce::FontOptions (11.0f));
-                g.drawText (juce::String (f), juce::Rectangle<float> (x - colW, a.getBottom() + 1.0f, colW, 14.0f),
+                g.setFont (juce::FontOptions (12.0f));
+                g.drawText (juce::String (f), juce::Rectangle<float> (x - colW, a.getBottom() + 2.0f, colW, 15.0f),
                             juce::Justification::centred);
             }
         }
 
-        // Strings and fingers
+        // Strings
         for (int s = 1; s <= 6; ++s)
         {
             const float y = a.getY() + (s - 0.5f) * rowH;
             g.setColour (palette::strokeString.withAlpha (0.8f));
             g.fillRect (a.getX() + nutWidth, y - 0.5f - (s - 1) * 0.25f, a.getWidth() - nutWidth, 1.0f + (s - 1) * 0.5f);
+        }
 
+        auto centreOf = [&] (int s, int f)
+        {
+            const float y = a.getY() + (s - 0.5f) * rowH;
+            const float x = f == 0 ? a.getX() + (nutWidth - 4.0f) / 2.0f : a.getX() + nutWidth + (f - 0.5f) * colW;
+            return juce::Point<float> (x, y);
+        };
+
+        // Where the chord's notes are: amber (filled) for notes still needed, green rings for notes that
+        // may be left out but could be added (e.g. the 5th), faint dots for notes already played
+        std::array<bool, 12> played {};
+        for (int s = 1; s <= 6; ++s)
+            if (fret[(size_t) s - 1] >= 0)
+                played[(size_t) ((GuitarVoicing::openStringPitch (s) + fret[(size_t) s - 1]) % 12)] = true;
+
+        if (chordKnown)
+            for (int s = 1; s <= 6; ++s)
+                for (int f = 0; f <= frets; ++f)
+                {
+                    const int pc = (GuitarVoicing::openStringPitch (s) + f) % 12;
+                    const auto label = degreeLabel (chord, pc);
+                    if (label.isEmpty() || fret[(size_t) s - 1] == f || (f == 0 && fret[(size_t) s - 1] < 0))
+                        continue;   // the finger itself, or the nut of a muted string (its x)
+                    const bool needed = std::find (missingRequired.begin(), missingRequired.end(), pc) != missingRequired.end();
+                    const auto c = centreOf (s, f);
+                    const bool optional = ! needed && ! played[(size_t) pc];
+                    {
+                        const float d = dotSize - 4.0f;
+                        const auto dot = juce::Rectangle<float> (d, d).withCentre (c);
+                        const auto name = juce::String (noteName (GuitarVoicing::openStringPitch (s) + f));
+                        if (needed)
+                        {
+                            g.setColour (amber);
+                            g.fillEllipse (dot);
+                            g.setColour (palette::well);
+                        }
+                        else
+                        {
+                            // Green: may be left out but isn't played; grey: played on another string
+                            g.setColour (palette::well);
+                            g.fillEllipse (dot);
+                            g.setColour (optional ? palette::strokeFull : palette::textDim.withAlpha (0.75f));
+                            g.drawEllipse (dot.reduced (1.0f), optional ? 2.0f : 1.5f);
+                        }
+                        const auto top = dot.withTrimmedBottom (dot.getHeight() * 0.42f).expanded (6.0f, 0.0f);
+                        const auto bottom = dot.withTrimmedTop (dot.getHeight() * 0.55f).expanded (6.0f, 0.0f);
+                        g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
+                        g.drawText (label, top.translated (0.0f, 2.0f), juce::Justification::centred);
+                        g.setFont (juce::FontOptions (9.5f, juce::Font::bold));
+                        g.drawText (name, bottom.translated (0.0f, -2.0f), juce::Justification::centred);
+                    }
+                }
+
+        // The lowest played string: Bass I
+        int lowestString = -1;
+        for (int s = 6; s >= 1 && lowestString < 0; --s)
+            if (fret[(size_t) s - 1] >= 0)
+                lowestString = s;
+
+        // Fingers: the degree on top, the note name below; red with only the note when it isn't in the chord
+        for (int s = 1; s <= 6; ++s)
+        {
             const int f = fret[(size_t) s - 1];
-            const auto nut = juce::Rectangle<float> (a.getX(), y - rowH / 2.0f, nutWidth - 4.0f, rowH);
-            g.setFont (juce::FontOptions (13.0f, juce::Font::bold));
+            const auto c = centreOf (s, juce::jmax (0, f));
             if (f < 0)
             {
                 g.setColour (palette::strokeMuted);
-                g.drawText ("x", nut, juce::Justification::centred);
+                g.setFont (juce::FontOptions (16.0f, juce::Font::bold));
+                g.drawText ("x", juce::Rectangle<float> (24.0f, 24.0f).withCentre (c), juce::Justification::centred);
                 continue;
             }
 
             const int pitch = GuitarVoicing::openStringPitch (s) + f;
             const auto name = juce::String (noteName (pitch));
+            const auto degree = chordKnown ? degreeLabel (chord, pitch % 12) : juce::String();
+            const bool fits = ! chordKnown || degree.isNotEmpty();
+            const auto colour = fits ? palette::accent : palette::strokeMuted;
+            const auto dot = juce::Rectangle<float> (dotSize, dotSize).withCentre (c);
+
             if (f == 0)
             {
-                g.setColour (palette::accent);
-                g.drawEllipse (nut.withSizeKeepingCentre (rowH - 6.0f, rowH - 6.0f), 1.5f);
-                g.setFont (juce::FontOptions (9.0f));
-                g.drawText (name, nut, juce::Justification::centred);
-                continue;
+                g.setColour (palette::well);
+                g.fillEllipse (dot);
+                g.setColour (colour);
+                g.drawEllipse (dot.reduced (1.0f), 2.0f);
+            }
+            else
+            {
+                g.setColour (colour);
+                g.fillEllipse (dot);
             }
 
-            const float cx = a.getX() + nutWidth + (f - 0.5f) * colW;
-            const auto dot = juce::Rectangle<float> (cx - (rowH - 4.0f) / 2.0f, y - (rowH - 4.0f) / 2.0f, rowH - 4.0f, rowH - 4.0f);
-            g.setColour (palette::accent);
-            g.fillEllipse (dot);
-            g.setColour (palette::well);
-            g.setFont (juce::FontOptions (9.5f, juce::Font::bold));
-            g.drawText (name, dot.expanded (6.0f, 0.0f), juce::Justification::centred);
+            if (s == lowestString)
+            {
+                g.setColour (palette::text);
+                g.drawEllipse (dot.expanded (2.5f), 2.0f);
+            }
+
+            const auto textColour = f == 0 ? colour : palette::well;
+            const auto top = dot.withTrimmedBottom (dot.getHeight() * 0.42f).expanded (6.0f, 0.0f);
+            const auto bottom = dot.withTrimmedTop (dot.getHeight() * 0.55f).expanded (6.0f, 0.0f);
+            g.setColour (textColour);
+            if (degree.isNotEmpty())
+            {
+                g.setFont (juce::FontOptions (13.0f, juce::Font::bold));
+                g.drawText (degree, top.translated (0.0f, 2.0f), juce::Justification::centred);
+                g.setFont (juce::FontOptions (10.5f, juce::Font::bold));
+                g.drawText (name, bottom.translated (0.0f, -2.0f), juce::Justification::centred);
+            }
+            else
+            {
+                g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
+                g.drawText (name, dot.expanded (6.0f, 0.0f), juce::Justification::centred);
+            }
         }
     }
 
     void mouseDown (const juce::MouseEvent& e) override
     {
+        if (auto* parent = getParentComponent())
+            parent->grabKeyboardFocus();   // Ctrl+Z after a click
+
         const auto a = board();
         if (! a.contains (e.position))
             return;
@@ -309,6 +406,7 @@ ChordBankEditor::ChordBankEditor (MyPatEdAudioProcessor& p, std::function<void()
         {
             if (updating)
                 return;
+            pushUndo ("Change the chord");
             current.chord.root = rootBox.getSelectedId() - 1;
             current.chord.type = typeBox.getSelectedId() - 1;
             current.chord.bass = bassBox.getSelectedId() >= 2 ? bassBox.getSelectedId() - 2 : -1;
@@ -322,7 +420,12 @@ ChordBankEditor::ChordBankEditor (MyPatEdAudioProcessor& p, std::function<void()
     }
 
     fretboard = std::make_unique<Fretboard>();
-    fretboard->onChange = [this] { current.fret = fretboard->fret; currentChanged(); };
+    fretboard->onChange = [this]
+    {
+        pushUndo ("Fretboard");
+        current.fret = fretboard->fret;
+        currentChanged();
+    };
     addAndMakeVisible (*fretboard);
 
     shapeEdit.setTooltip ("The shape as text, string 6 first (x = not played): x32010, or x 12 11 9 10 x. Press Enter");
@@ -330,6 +433,8 @@ ChordBankEditor::ChordBankEditor (MyPatEdAudioProcessor& p, std::function<void()
     {
         if (const auto shape = parseShape (shapeEdit.getText()))
         {
+            if (*shape != current.fret)
+                pushUndo ("Shape");
             current.fret = *shape;
             currentChanged();
         }
@@ -351,6 +456,13 @@ ChordBankEditor::ChordBankEditor (MyPatEdAudioProcessor& p, std::function<void()
 
     statusLabel.setColour (juce::Label::textColourId, palette::textDim);
     addAndMakeVisible (statusLabel);
+    undoButton.setTooltip ("Undo the last edit (Ctrl+Z)");
+    redoButton.setTooltip ("Redo (Ctrl+Shift+Z or Ctrl+Y)");
+    undoButton.onClick = [this] { undo(); };
+    redoButton.onClick = [this] { redo(); };
+    addAndMakeVisible (undoButton);
+    addAndMakeVisible (redoButton);
+    setWantsKeyboardFocus (true);
     reloadButton.setTooltip ("Reads the banks again from RealGuitar's file (forgets changes not saved)");
     reloadButton.onClick = [this] { reload(); };
     saveButton.setTooltip ("Writes the banks to RealGuitar's file; RealGuitar uses them at once. A backup of the old file goes to "
@@ -410,6 +522,10 @@ void ChordBankEditor::loadEdition (bool wantSteel)
         setStatus (juce::String ((int) lib.banks.size()) + " banks read from " + file.getFullPathName());
 
     dirty = false;
+    savedBytes = writeUserChords (lib);
+    undoStack.clear();
+    redoStack.clear();
+    updateUndoButtons();
     {
         const juce::ScopedValueSetter<bool> guard (updating, true);
         editionBox.setSelectedId (steel ? 2 : 1, juce::dontSendNotification);
@@ -477,6 +593,10 @@ void ChordBankEditor::showCurrent()
 void ChordBankEditor::currentChanged()
 {
     fretboard->fret = current.fret;
+    fretboard->chord = current.chord;
+    fretboard->chordKnown = current.known();
+    fretboard->missingRequired = current.known() ? checkFingering (current.chord, current.position, current.fret).missingRequired
+                                                 : std::vector<int> {};
     fretboard->repaint();
     shapeEdit.setText (shapeText (current.fret), false);
 
@@ -508,6 +628,8 @@ void ChordBankEditor::putInBank()
     if (b == nullptr || ! current.known())
         return;
     const bool replacing = b->find (current.chord, current.position) != nullptr;
+    pushUndo ("Put in bank");
+    b = bank();
     current.realGuitarType = realGuitarTypeNumber (current.chord.type);
     b->set (current);
 
@@ -529,6 +651,8 @@ void ChordBankEditor::deleteChord()
     if (b == nullptr || chordIndex < 0 || chordIndex >= (int) b->chords.size())
         return;
     const auto removed = b->chords[(size_t) chordIndex];
+    pushUndo ("Delete chord");
+    b = bank();
     b->chords.erase (b->chords.begin() + chordIndex);
     chordList.updateContent();
     bankList.repaint();
@@ -538,6 +662,7 @@ void ChordBankEditor::deleteChord()
 
 void ChordBankEditor::newChord()
 {
+    pushUndo ("New chord");
     {
         const juce::ScopedValueSetter<bool> guard (updating, true);
         chordList.deselectAllRows();
@@ -559,6 +684,7 @@ void ChordBankEditor::newBank()
             setStatus (name.isEmpty() ? "A bank needs a name." : "There is a bank \"" + name + "\" already.", true);
             return;
         }
+        pushUndo ("New bank");
         lib.banks.push_back ({ name, 1, {} });
         bankList.updateContent();
         selectBank ((int) lib.banks.size() - 1);
@@ -582,6 +708,8 @@ void ChordBankEditor::renameBank()
             setStatus ("There is a bank \"" + name + "\" already.", true);
             return;
         }
+        pushUndo ("Rename bank");
+        target = lib.bank (old);
         target->name = name;
         if (lib.defaultBank == old)
             lib.defaultBank = name;
@@ -601,6 +729,7 @@ void ChordBankEditor::deleteBank()
     askAsync (this, "Delete bank", "Delete the bank \"" + name + "\" with its " + juce::String ((int) b->chords.size())
                   + " chords? (Only when you save; the old file is kept as a backup.)", "Delete", [this, name]
     {
+        pushUndo ("Delete bank");
         lib.banks.erase (std::remove_if (lib.banks.begin(), lib.banks.end(), [&] (const UserChordBank& x) { return x.name == name; }),
                          lib.banks.end());
         if (lib.defaultBank == name)
@@ -616,6 +745,8 @@ void ChordBankEditor::toggleDefault()
     auto* b = bank();
     if (b == nullptr)
         return;
+    pushUndo ("Default bank");
+    b = bank();
     lib.defaultBank = lib.defaultBank == b->name ? juce::String() : b->name;
     defaultButton.setToggleState (lib.defaultBank == b->name, juce::dontSendNotification);
     bankList.repaint();
@@ -635,6 +766,11 @@ void ChordBankEditor::showImport()
             return "The bank is gone.";
 
         const auto result = parseChordList (text);
+        if (! result.chords.empty())
+        {
+            pushUndo ("Import");
+            target = lib.bank (name);
+        }
         int added = 0, replaced = 0, invalid = 0;
         for (const auto& u : result.chords)
         {
@@ -686,6 +822,7 @@ void ChordBankEditor::save()
     renamedFrom = renamedTo = {};
 
     dirty = false;
+    savedBytes = writeUserChords (lib);
     processor.reloadUserChords();
     if (onSaved)
         onSaved();
@@ -708,6 +845,90 @@ void ChordBankEditor::reload()
         askAsync (this, "Reload", "Forget the changes and read RealGuitar's file again?", "Reload", go);
     else
         go();
+}
+
+ChordBankEditor::State ChordBankEditor::stateNow (const juce::String& what) const
+{
+    return { lib, bankIndex, chordIndex, current, what };
+}
+
+void ChordBankEditor::pushUndo (const juce::String& what)
+{
+    undoStack.push_back (stateNow (what));
+    if (undoStack.size() > 200)
+        undoStack.erase (undoStack.begin());
+    redoStack.clear();
+    updateUndoButtons();
+}
+
+void ChordBankEditor::undo()
+{
+    if (undoStack.empty())
+        return;
+    auto st = std::move (undoStack.back());
+    undoStack.pop_back();
+    redoStack.push_back (stateNow (st.what));
+    restore (st);
+    setStatus ("Undone: " + st.what + (dirty ? juce::String ("  Not saved yet.") : juce::String()));
+}
+
+void ChordBankEditor::redo()
+{
+    if (redoStack.empty())
+        return;
+    auto st = std::move (redoStack.back());
+    redoStack.pop_back();
+    undoStack.push_back (stateNow (st.what));
+    restore (st);
+    setStatus ("Redone: " + st.what + (dirty ? juce::String ("  Not saved yet.") : juce::String()));
+}
+
+void ChordBankEditor::restore (const State& st)
+{
+    lib = st.lib;
+    bankIndex = st.bank < (int) lib.banks.size() ? st.bank : -1;
+    {
+        const juce::ScopedValueSetter<bool> guard (updating, true);
+        bankList.updateContent();
+        if (bankIndex >= 0) bankList.selectRow (bankIndex); else bankList.deselectAllRows();
+        chordList.updateContent();
+        chordIndex = bank() != nullptr && st.chord < (int) bank()->chords.size() ? st.chord : -1;
+        if (chordIndex >= 0) chordList.selectRow (chordIndex); else chordList.deselectAllRows();
+    }
+    bankList.repaint();
+    chordList.repaint();
+    defaultButton.setToggleState (bank() != nullptr && bank()->name == lib.defaultBank, juce::dontSendNotification);
+    for (auto* b : { &renameBankButton, &deleteBankButton, &defaultButton, &newChordButton, &importButton, &putButton })
+        b->setEnabled (bank() != nullptr);
+    deleteChordButton.setEnabled (chordIndex >= 0);
+
+    current = st.current;
+    showCurrent();
+    dirty = writeUserChords (lib) != savedBytes;
+    updateUndoButtons();
+    repaint();
+}
+
+void ChordBankEditor::updateUndoButtons()
+{
+    undoButton.setEnabled (! undoStack.empty());
+    redoButton.setEnabled (! redoStack.empty());
+}
+
+bool ChordBankEditor::keyPressed (const juce::KeyPress& key)
+{
+    const auto mods = key.getModifiers();
+    if (mods.isCommandDown() && key.getKeyCode() == 'Z')
+    {
+        mods.isShiftDown() ? redo() : undo();
+        return true;
+    }
+    if (mods.isCommandDown() && key.getKeyCode() == 'Y')
+    {
+        redo();
+        return true;
+    }
+    return false;
 }
 
 void ChordBankEditor::setDirty (const juce::String& what)
@@ -748,6 +969,10 @@ void ChordBankEditor::resized()
     saveButton.setBounds (bottom.removeFromRight (160));
     bottom.removeFromRight (24);
     reloadButton.setBounds (bottom.removeFromRight (80));
+    bottom.removeFromRight (16);
+    redoButton.setBounds (bottom.removeFromRight (64));
+    bottom.removeFromRight (4);
+    undoButton.setBounds (bottom.removeFromRight (64));
     bottom.removeFromRight (8);
     statusLabel.setBounds (bottom);
     r.removeFromBottom (8);
@@ -790,7 +1015,7 @@ void ChordBankEditor::resized()
     boxes.removeFromRight (4);
     typeBox.setBounds (boxes);
     r.removeFromTop (8);
-    fretboard->setBounds (r.removeFromTop (190));
+    fretboard->setBounds (r.removeFromTop (260));
     r.removeFromTop (8);
     shapeEdit.setBounds (r.removeFromTop (26));
     r.removeFromTop (8);
@@ -813,7 +1038,7 @@ ChordBankWindow::ChordBankWindow (MyPatEdAudioProcessor& p, juce::LookAndFeel& l
     editor = new ChordBankEditor (p, std::move (savedChanges));
     setContentOwned (editor, true);
     setResizable (true, false);
-    setResizeLimits (900, 560, 2400, 1600);
+    setResizeLimits (1000, 640, 2400, 1600);
     centreWithSize (getWidth(), getHeight());
     setAlwaysOnTop (true);
     setVisible (true);

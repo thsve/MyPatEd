@@ -19,7 +19,12 @@ namespace rgpe
         juce::StringArray problems;     // missing or foreign notes, wrong bass, nothing played
         juce::StringArray remarks;      // not wrong, worth knowing: omitted degrees, top note, stretch
         juce::String soundsLike;        // the chord the notes form, e.g. "C", "Am7/G" (empty: none of the 30)
+        std::vector<int> missingRequired;   // pitch classes the fingering still needs (root, degrees, slash bass)
     };
+
+    // A pitch class's role in a chord: "R", "b3", "3", "5", "b7", "9", "#9", "13" ... ("B" for a slash
+    // bass that isn't in the chord); empty when the note isn't in the chord
+    juce::String degreeLabel (const Chord&, int pitchClass);
 
     // fret: string 1 (high E) first, -1 = not played. position: 1..4 (for the top note remark)
     FingeringCheck checkFingering (const Chord&, int position, const std::array<int, 6>& fret);

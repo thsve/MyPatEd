@@ -80,6 +80,27 @@ public:
             expect (c.remarks.joinIntoString (" ").contains ("stretch"));
         }
 
+        beginTest ("Degree labels and the notes still needed");
+        {
+            expectEquals (degreeLabel (chord ("C"), 0), juce::String ("R"));
+            expectEquals (degreeLabel (chord ("C"), 4), juce::String ("3"));
+            expectEquals (degreeLabel (chord ("Cm7"), 3), juce::String ("b3"));
+            expectEquals (degreeLabel (chord ("Cm7"), 10), juce::String ("b7"));
+            expectEquals (degreeLabel (chord ("C7(#9)"), 3), juce::String ("#9"));
+            expectEquals (degreeLabel (chord ("Cdim7"), 9), juce::String ("bb7"));
+            expectEquals (degreeLabel (chord ("C6"), 9), juce::String ("6"));
+            expectEquals (degreeLabel (chord ("D/F#"), 6), juce::String ("3"));
+            expectEquals (degreeLabel (chord ("C/D"), 2), juce::String ("B"));
+            expect (degreeLabel (chord ("C"), 1).isEmpty());
+
+            auto c = checkFingering (chord ("Cm"), 1, shape ("x355xx"));   // no 3rd: Eb needed
+            expect (c.missingRequired == std::vector<int> { 3 });
+            c = checkFingering (chord ("C"), 1, shape ("x355xx"));         // C5 as C: allowed, nothing needed
+            expect (c.missingRequired.empty());
+            c = checkFingering (chord ("C/D"), 1, shape ("x32010"));       // the slash bass is missing
+            expect (c.missingRequired == std::vector<int> { 2 });
+        }
+
         beginTest ("What the notes form");
         {
             expectEquals (chordName (*recogniseChord (shape ("x02210")), false), juce::String ("Am"));

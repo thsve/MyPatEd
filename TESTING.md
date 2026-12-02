@@ -423,3 +423,21 @@ RealGuitar Classic. The editor writes RealGuitar's `UserChords.kgl`; every save 
 11. **Restore (if ever needed):** close RealGuitar, copy a backup from `Documents\MyPatEd\UserChord backups` over `%APPDATA%\MusicLab\RealGuitar\6\UserChords.kgl` (rename it to `UserChords.kgl`).
 
 **Result 2026-12-01:** all 11 checks passed (RealGuitar Classic). RealGuitar used the saved chords at once (no restart or reload). But with RealGuitar's Chord Editor open on the edited bank, switching banks or closing it asks whether to save: No keeps the new chords, Yes writes RealGuitar's old copy back. The plugin's status line, Save tooltip and manual now say so.
+
+## Phase 9b: fretboard marks
+
+In the chord bank editor:
+
+1. **Valid chord:** "Amaj std - I vi IV V", D pos I: the dots say 5, R, 5, R, 3, 5 (from string 6 up), teal, each with its note name under the degree; the lowest string (A) has a white ring.
+2. **Wrong notes:** "Amaj std p2", its D pos II: the notes not in D are red with their note name (C, E, G …); amber dots marked R show where a D could go (the root is missing).
+3. **Hints:** amber dots (still needed), green rings (may be left out, e.g. "5 / A2"), faint dots (already played elsewhere). Click an amber R: it becomes a teal finger; the other R dots turn faint (the root is played now). Set Cm and leave out the Eb: amber "b3" dots show where it can go. In "5th chords", C: green "3 / E" rings for the 3rd it leaves out.
+4. **Slash chord:** D/F# with x x 0 2 3 2: amber dots for F# (the bass is missing); add 2 on string 6: the ring moves there, the amber dots go away.
+
+**Result 2026-12-01:** checks 1, 2 and 4 passed. Check 3: the other amber dots disappeared after clicking one, as designed (the root was then played), but the user wanted to see the optional notes too: green rings with degree and note name were added for notes that may be left out (e.g. the 5th). Check 3 to be run again.
+
+**Result 2026-12-01 (second try):** check 3 passed. Then, at the user's request, the faint dots became grey rings with degree and note name, and the editor got undo / redo.
+
+5. **Grey rings:** "Amaj std - I vi IV V", D pos I: grey rings "R / D…", "3 / F#…", "5 / A…" wherever the chord's notes are on other strings.
+6. **Undo:** click a few frets, change the type, Put in bank, Import a line, delete a chord. Ctrl+Z steps back one edit at a time (the status says what was undone); Ctrl+Shift+Z or Ctrl+Y goes forward again; the Undo / Redo buttons do the same. After undoing everything back to what was read, the amber "unsaved" dot by Save is gone.
+
+**Result 2026-12-02:** checks 5 (grey rings) and 6 (undo / redo) passed; phase 9b done.

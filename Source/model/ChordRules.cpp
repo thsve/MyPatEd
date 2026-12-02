@@ -183,14 +183,24 @@ namespace rgpe
             }
 
         if (missing.count (root) > 0)
+        {
             check.problems.add ("The root " + pitchClassName (chord.root, false) + " isn't played.");
+            check.missingRequired.push_back (chord.root);
+        }
         else if (! missing.empty())
         {
             if (allowedOmission (missing, suffix))
                 check.remarks.add ("Without the " + missingNames.joinIntoString (" and ") + ": the Chord Map allows that for " + name + ".");
             else
+            {
                 check.problems.add ("Missing the " + missingNames.joinIntoString (" and ") + ".");
+                for (int iv : type.intervals)
+                    if (! p.pc[(size_t) ((chord.root + iv) % 12)])
+                        check.missingRequired.push_back ((chord.root + iv) % 12);
+            }
         }
+        if (chord.bass >= 0 && ! p.pc[(size_t) chord.bass])
+            check.missingRequired.push_back (chord.bass);
 
         // The lowest note: a slash chord's bass, else RealGuitar takes it as Bass I anyway
         const int lowestPc = p.lowest % 12;
@@ -221,6 +231,42 @@ namespace rgpe
 
         check.ok = check.problems.isEmpty();
         return check;
+    }
+
+    juce::String degreeLabel (const Chord& chord, int pitchClass)
+    {
+        const auto& types = chordTypes();
+        if (chord.type < 0 || chord.type >= (int) types.size())
+            return {};
+
+        const juce::String suffix (types[(size_t) chord.type].suffix);
+        const int pc = ((pitchClass % 12) + 12) % 12;
+        for (int iv : types[(size_t) chord.type].intervals)
+        {
+            if ((chord.root + iv) % 12 != pc)
+                continue;
+            switch (iv)
+            {
+                case 0:  return "R";
+                case 2:  return "2";
+                case 3:  return "b3";
+                case 4:  return "3";
+                case 5:  return "4";
+                case 6:  return "b5";
+                case 7:  return "5";
+                case 8:  return "#5";
+                case 9:  return suffix == "dim7" ? "bb7" : "6";
+                case 10: return "b7";
+                case 11: return "7";
+                case 13: return "b9";
+                case 14: return "9";
+                case 15: return "#9";
+                case 17: return "11";
+                case 21: return "13";
+                default: return juce::String (iv);
+            }
+        }
+        return chord.bass == pc ? juce::String ("B") : juce::String();
     }
 
     //==========================================================================
