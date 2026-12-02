@@ -225,7 +225,7 @@ namespace
             const auto* bank = processor.getChordBank();
             if (bank == nullptr || bank->chords.empty())
             {
-                bankBox.setTextWhenNothingSelected (bank == nullptr ? "(no bank: the plugin's own fingerings)" : "(this bank is empty)");
+                bankBox.setTextWhenNothingSelected (bank == nullptr ? "(no bank chosen)" : "(this bank is empty)");
                 bankBox.setEnabled (false);
                 return;
             }

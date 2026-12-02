@@ -143,6 +143,7 @@
     <li><a href="#position">Chord position</a></li>
     <li><a href="#names">Note names and the Tab view</a></li>
     <li><a href="#userchords">RealGuitar user chords</a></li>
+    <li><a href="#bankeditor">The chord bank editor</a></li>
     <li><a href="#tools">Tools: Dice, humanize, swing, export</a></li>
     <li><a href="#saving">Saving patterns</a></li>
     <li><a href="#keys">Keyboard shortcuts</a></li>
@@ -274,12 +275,12 @@
   </ul>
   <figure>
     <img src="manual/chord-picker.png" alt="The chord picker: the key's chords, the RealGuitar bank and its chords, the chord symbol, root, type, bass, Play, position and Delete" style="max-width:420px">
-    <figcaption>The chord picker, in C major.</figcaption>
+    <figcaption>The chord picker, in C major, with no user chord bank chosen.</figcaption>
   </figure>
   <div class="table-wrap"><table>
     <tr><th>Picker row</th><th>Use</th></tr>
     <tr><td>Key chords</td><td>The chords of the key and scale, one click each (only with a key, <a href="#key">section 9</a>)</td></tr>
-    <tr><td>Bank row</td><td>The RealGuitar user chord bank, and its chords with position and shape (<a href="#userchords">section 12</a>)</td></tr>
+    <tr><td>Bank row</td><td>The RealGuitar user chord bank, its chords with position and shape (<a href="#userchords">section 12</a>), and <span class="ctl">Edit...</span> for the chord bank editor (<a href="#bankeditor">section 13</a>)</td></tr>
     <tr><td>Symbol</td><td>Type a chord and press Enter: <code>Am7</code>, <code>D/F#</code>, <code>Bbmaj7</code>, <code>F#m7b5</code>, <code>Cmin7</code>, <code>C-7</code>, <code>C+</code>, <code>Csus</code> &hellip;</td></tr>
     <tr><td>Root, type, bass</td><td>The same with lists: the 30 chord types RealGuitar recognises, and a bass note for slash chords</td></tr>
     <tr><td>Play, Pos, Delete</td><td>Hear the chord (a full downstrum), its chord position (<a href="#position">section 10</a>), delete it</td></tr>
@@ -325,30 +326,61 @@
 
 <section id="userchords">
   <h2><span class="num">12</span>RealGuitar user chords</h2>
-  <p>In RealGuitar's <b>User Chords</b> (its Chord Editor) you can give any chord your own fingering and save it in a bank. RealGuitar then plays your fingering for that chord in that position. The plugin can read those banks, so its note names and Tab view show what RealGuitar really plays.</p>
+  <p>In RealGuitar's <b>User Chords</b> (its Chord Editor) you can give any chord your own fingering and save it in a bank. RealGuitar then plays your fingering for that chord in that position. The plugin reads those banks, so its note names and Tab view show what RealGuitar really plays, and it can edit them too (<a href="#bankeditor">section 13</a>).</p>
   <ul>
     <li><b>Choose the bank</b> in the chord picker's bank row (or chord lane right-click &rarr; RealGuitar user chord bank). Use the same bank as selected in RealGuitar: the plugin can't see RealGuitar's choice.</li>
     <li>Chords with a user fingering are marked <code>*</code> in the chord lane, as in RealGuitar's Info bar.</li>
-    <li>The picker lists the bank's chords with position and shape; one click sets the chord and its position.</li>
+    <li>The picker lists the bank's chords with position and shape; one click sets the chord and its position. <span class="ctl">Edit...</span> next to it opens the chord bank editor.</li>
     <li>The banks are read again each time the picker opens, so changes made in RealGuitar show up.</li>
-    <li>The choice is saved with the project. The plugin only reads RealGuitar's banks, never changes them.</li>
+    <li>The bank choice is saved with the project.</li>
   </ul>
-  <h3>The chord bank editor</h3>
-  <p>The plugin has its own editor for these banks: <span class="ctl">Edit...</span> in the chord picker's bank row, or chord lane right-click &rarr; RealGuitar user chord bank &rarr; Edit the banks.</p>
-  <ul>
-    <li><b>Banks</b> (left): the edition (Classic / Steel String), New, Rename, Delete and Default (the bank RealGuitar loads at start).</li>
-    <li><b>Chords</b> (middle): the bank's chords, marked ✓ when the fingering is a valid voicing and ⚠ when not.</li>
-    <li><b>The chord</b> (right): root, type, bass and position, a fretboard (click a fret; click it again to mute the string; the column left of the nut sets open or muted). Each finger shows its degree (R, 3, b7 &hellip;) and note name in teal, or its note name in red when it isn't in the chord; the lowest note (Bass I) is ringed. The chord's other notes are shown too, with degree and note name: amber the notes the fingering still needs, green rings the notes it may leave out but could add (such as the 5th), and grey rings the notes already played on another string and the shape as text (string 6 first, e.g. <code>x32010</code>). The checks follow RealGuitar's Chord Map: every note of the chord except the degrees it may leave out, no foreign notes, a slash chord's bass lowest. They also tell what chord the notes form. <span class="ctl">Put in bank</span> adds the chord or replaces the one for the same chord and position.</li>
-    <li><b>Undo / Redo</b> (or <kbd>Ctrl</kbd>+<kbd>Z</kbd>, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd>) step through your edits until you close the editor.</li>
-    <li><b>Import from text...</b>: one chord per line, <code>A pos1 5 7 7 6 5 5</code>. Chord charts (images or PDFs) can be turned into such lines by Claude.</li>
-    <li><span class="ctl">Save to RealGuitar</span> writes RealGuitar's file. The old file is kept in <code>Documents\MyPatEd\UserChord backups</code> first. RealGuitar uses the changes at once.</li>
-  </ul>
-  <div class="warn"><b>RealGuitar's own Chord Editor:</b> close it before saving here. If it is open on the same bank, it keeps its old copy: when you switch banks or close it, it asks whether to save; answer <b>No</b>, or it writes the old chords back.</div>
   <div class="tip"><b>Mixing your fingering and RealGuitar's:</b> RealGuitar uses the selected bank for every chord of a position. To have RealGuitar's own C and your C in one song, put your C in a bank in another position (e.g. II) and give that chord position II in the picker.</div>
 </section>
 
+<section id="bankeditor">
+  <h2><span class="num">13</span>The chord bank editor</h2>
+  <p>An easier way to make and change RealGuitar's user chords than RealGuitar's own Chord Editor. Open it with <span class="ctl">Edit...</span> in the chord picker's bank row, or chord lane right-click &rarr; RealGuitar user chord bank &rarr; Edit the banks. It opens in its own window.</p>
+  <figure>
+    <img src="manual/chord-bank-editor.png" alt="The chord bank editor: banks on the left, the bank's chords in the middle, the chord with its fretboard, shape and checks on the right">
+    <figcaption>The bank "Amaj std - I vi IV V" with D in position I: R, 3 and 5 on the fingers, the bass (A) ringed, grey rings where the chord's notes are on other strings.</figcaption>
+  </figure>
+  <div class="table-wrap"><table>
+    <tr><th>Part</th><th>Use</th></tr>
+    <tr><td>Banks (left)</td><td>RealGuitar Classic or Steel String, and its banks with their number of chords. <span class="ctl">New</span>, <span class="ctl">Rename</span>, <span class="ctl">Delete</span>, <span class="ctl">Default</span> (the bank RealGuitar loads when it starts).</td></tr>
+    <tr><td>Chords (middle)</td><td>The bank's chords with position and shape, marked ✓ when the fingering is a valid voicing and ⚠ when not. <span class="ctl">New chord</span>, <span class="ctl">Delete</span>, <span class="ctl">Import from text...</span></td></tr>
+    <tr><td>The chord (right)</td><td>Root, type, bass and position; the fretboard; the shape as text (string 6 first, e.g. <code>x32010</code> or <code>x 12 11 9 10 x</code>, press Enter); the checks. <span class="ctl">Put in bank</span> adds the chord or replaces the one for the same chord and position. <span class="ctl">Play</span> plays the chord with RealGuitar.</td></tr>
+    <tr><td>Bottom</td><td>What happened, <span class="ctl">Undo</span> / <span class="ctl">Redo</span>, <span class="ctl">Reload</span> (read RealGuitar's file again), <span class="ctl">Save to RealGuitar</span> (an amber dot shows unsaved changes).</td></tr>
+  </table></div>
+
+  <h3>The fretboard</h3>
+  <ul>
+    <li>Click a fret to put a finger there; click it again to mute the string. The column left of the nut sets the string open or muted (x).</li>
+    <li><b>Fingers:</b> teal with the degree (R, 3, b3, 5, b7, 9 &hellip;) and the note name; red with the note name when the note isn't in the chord. The lowest note has a white ring: RealGuitar plays it as Bass I.</li>
+    <li><b>The chord's other notes</b>, with degree and note name: <span style="color:var(--warn)">amber</span> dots for notes the fingering still needs (a missing root, a missing 3rd in a minor chord, a slash chord's bass), green rings for notes it may leave out but could add (such as the 5th), grey rings for notes already played on another string.</li>
+  </ul>
+
+  <h3>The checks</h3>
+  <p>They follow RealGuitar's Chord Map: a valid fingering has every note of the chord except the degrees the Chord Map lets RealGuitar leave out (most chords may lose the 5th; a major chord the 3rd; maj7 and 7 both 3rd and 5th; dim7 the 3rd or the bb7), no foreign notes, and a slash chord's bass as its lowest note. They also mention an inversion, a top note outside the position's usual range and a wide stretch, and tell what chord the notes form, e.g. <i>The notes form: D/A</i>.</p>
+
+  <h3>Import from text</h3>
+  <p>One chord per line: the chord, the position, the shape from string 6. Lines starting with <code>#</code> (or text after a space and <code>#</code>) are comments.</p>
+<pre><code>A pos1 5 7 7 6 5 5
+F#m pos3 9 9 11 11 10 9
+D pos3 x 12 12 11 10 10    # from the A major chart</code></pre>
+  <p>Chord charts as images or PDFs can be turned into such lines by Claude: drop the chart into the chat and ask for the import text.</p>
+
+  <h3>Saving</h3>
+  <ul>
+    <li><span class="ctl">Save to RealGuitar</span> writes RealGuitar's file (<code>%APPDATA%\MusicLab\RealGuitar\6\UserChords.kgl</code>, or <code>RealGuitarSteel</code>). The old file is copied to <code>Documents\MyPatEd\UserChord backups</code> first, the new one is checked before it replaces the old one, and a file the plugin can't read is never overwritten.</li>
+    <li>RealGuitar uses the saved chords at once; no restart is needed.</li>
+    <li><b>Undo / Redo</b> (or <kbd>Ctrl</kbd>+<kbd>Z</kbd>, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd>) step through your edits; undoing back to what was saved clears the unsaved mark. Closing the window or Reload asks before forgetting unsaved changes.</li>
+    <li><b>Restoring a backup:</b> close RealGuitar, copy the backup over <code>UserChords.kgl</code> (renamed to that name).</li>
+  </ul>
+  <div class="warn"><b>RealGuitar's own Chord Editor:</b> close it before saving here. If it is open on the same bank, it keeps its old copy: when you switch banks or close it, it asks whether to save; answer <b>No</b>, or it writes the old chords back.</div>
+</section>
+
 <section id="tools">
-  <h2><span class="num">13</span>Tools: Dice, humanize, swing, export</h2>
+  <h2><span class="num">14</span>Tools: Dice, humanize, swing, export</h2>
   <figure>
     <img src="manual/tools.png" alt="The Tools panel: Dice, Humanize, Swing, Time stretch and Export" style="max-width:360px">
     <figcaption><span class="ctl">Tools ▾</span> in the header opens this panel. Every action is one undo step.</figcaption>
@@ -364,7 +396,7 @@
 </section>
 
 <section id="saving">
-  <h2><span class="num">14</span>Saving patterns</h2>
+  <h2><span class="num">15</span>Saving patterns</h2>
   <ul>
     <li><span class="ctl">Save As…</span> saves the pattern as a RealGuitar pattern file (<code>.mid</code>) in <code>Documents\MyPatEd\Patterns</code> or a subfolder; the factory library is protected. The file also loads in RealGuitar's own Pattern Manager.</li>
     <li>The chord lane, the key and the chord positions are stored as text events, which RealGuitar ignores. Muted strokes are left out.</li>
@@ -373,7 +405,7 @@
 </section>
 
 <section id="keys">
-  <h2><span class="num">15</span>Keyboard shortcuts</h2>
+  <h2><span class="num">16</span>Keyboard shortcuts</h2>
   <div class="warn"><b>Some hosts take keys:</b> Cubase uses some single keys itself (e.g. P, Q, T) before the plugin sees them. Everything they do is also in the buttons and the right-click menu.</div>
   <div class="table-wrap"><table>
     <tr><th>Keys</th><th>Action</th></tr>
@@ -392,11 +424,12 @@
     <tr><td><kbd>T</kbd></td><td>Strokes / Tab view</td></tr>
     <tr><td><kbd>Shift</kbd>+<kbd>V</kbd></td><td>Set the selection's velocity to New vel</td></tr>
     <tr><td><kbd>Esc</kbd></td><td>Deselect</td></tr>
+    <tr><td>Chord bank editor: <kbd>Ctrl</kbd>+<kbd>Z</kbd>, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd></td><td>Undo, redo its edits</td></tr>
   </table></div>
 </section>
 
 <section id="strokemap">
-  <h2><span class="num">16</span>The Stroke Map</h2>
+  <h2><span class="num">17</span>The Stroke Map</h2>
   <p>RealGuitar's MIDI notes for strokes (note number: stroke). The grid shows them as rows; the rare ones need <span class="ctl">More rows</span>.</p>
   <div class="table-wrap"><table>
     <tr><th>Notes</th><th>Strokes</th></tr>
@@ -414,7 +447,7 @@
 </section>
 
 <section id="trouble">
-  <h2><span class="num">17</span>Troubleshooting</h2>
+  <h2><span class="num">18</span>Troubleshooting</h2>
   <div class="table-wrap"><table>
     <tr><th>Problem</th><th>Try</th></tr>
     <tr><td>No sound</td><td>Check the MIDI routing to RealGuitar and its channel, and that the MIDI out count in the status row rises. RealGuitar needs a chord: put one in the chord lane or play one.</td></tr>
@@ -423,6 +456,8 @@
     <tr><td>Pos doesn't change RealGuitar's chord position</td><td>Switch on <b>MIDI CC Automation</b> in RealGuitar's Setup panel.</td></tr>
     <tr><td>Slash chords play without their bass</td><td>Switch on <b>Chord/Bass</b> in RealGuitar.</td></tr>
     <tr><td>Note names differ from RealGuitar's fretboard</td><td>Choose the same user chord bank as in RealGuitar (or none), and check Pos. RealGuitar's Drop Bass and Wide Fingerings aren't followed by the plugin.</td></tr>
+    <tr><td>Chords saved in the bank editor are gone again</td><td>RealGuitar's own Chord Editor was open on that bank and saved its old copy. Answer No when it asks to save, or close it before saving in the plugin. The plugin's backups are in <code>Documents\MyPatEd\UserChord backups</code>.</td></tr>
+    <tr><td>A chord in the bank editor is marked ⚠</td><td>Its fingering misses a required note or has a foreign one: the red and amber dots show which.</td></tr>
     <tr><td>A key does nothing in Cubase</td><td>Cubase took it; use the button or the right-click menu.</td></tr>
   </table></div>
 </section>
