@@ -11,7 +11,8 @@
 // with the fingering RealGuitar really plays for a chord, and its Chord bank editor changes them
 // (writeUserChords / saveUserChords, with a backup first).
 //
-// File: %APPDATA%\MusicLab\RealGuitar[Steel]\6\UserChords.kgl, little-endian, undocumented:
+// File: %APPDATA%\MusicLab\<RealGuitar | RealGuitarSteel | RealStrat>\6\UserChords.kgl (the same
+// format for all three; RealStrat also uses the same type numbers), little-endian, undocumented:
 //   int32 version (2), int32 bank count,
 //   per bank: int32 flag, int32 name length, name, int32 chord count,
 //             per chord 10 bytes: root (pitch class), RealGuitar chord type, bass (pitch class,
@@ -54,6 +55,12 @@ namespace rgpe
         UserChordBank* bank (const juce::String& name) noexcept;
     };
 
+    // Copies a bank into a library (another instrument's): a bank with the same name gets the chords
+    // merged in (added, or replacing the one for the same chord and position; its other chords stay),
+    // else the bank is added.
+    struct BankMerge { bool newBank = false; int added = 0, replaced = 0; };
+    BankMerge mergeBank (UserChordLibrary& target, const UserChordBank& source);
+
     // The file's bytes for a library (the format read by readUserChords)
     juce::MemoryBlock writeUserChords (const UserChordLibrary&);
 
@@ -68,8 +75,13 @@ namespace rgpe
     UserChordLibrary readUserChords (const juce::MemoryBlock& fileData);
     UserChordLibrary readUserChords (const juce::File&);
 
-    // Where RealGuitar keeps it: steel = RealGuitar Steel String, else Classic
-    juce::File userChordFile (bool steel);
+    // The instruments whose user chords the plugin knows: 0 RealGuitar Classic, 1 RealGuitar Steel
+    // String, 2 RealStrat. A bank id is "<prefix>:<bank name>" (classic, steel, strat).
+    inline constexpr int numEditions = 3;
+    juce::String editionName (int edition);            // "RealGuitar Classic", "RealGuitar Steel String", "RealStrat"
+    juce::String editionPrefix (int edition);          // "classic", "steel", "strat"
+    int editionOfBankId (const juce::String& bankId);  // from the prefix (Classic when unknown)
+    juce::File userChordFile (int edition);
 
     // RealGuitar's chord type number -> index into chordTypes() (all 30 known, checked with RealGuitar
     // Classic). Any other number is recognised from the fingering when its notes match exactly one

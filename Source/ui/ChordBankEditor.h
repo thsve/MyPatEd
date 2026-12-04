@@ -7,7 +7,7 @@
 
 // The Chord bank editor: RealGuitar's user chord banks, edited on a fretboard with the Chord Map's
 // checks, imported from text, and saved back to RealGuitar's file (with a backup first).
-//  - left: the edition (Classic / Steel String) and its banks (new, rename, delete, default)
+//  - left: the instrument (RealGuitar Classic / Steel String, RealStrat) and its banks (new, rename, delete, default)
 //  - middle: the bank's chords with a check mark; New chord, Delete, Import from text
 //  - right: the chord (root, type, bass, position), the fretboard, the shape as text and the checks;
 //    "Put in bank" adds it or replaces the one for the same chord and position
@@ -32,7 +32,7 @@ public:
 private:
     class ListModel;
 
-    void loadEdition (bool steel);
+    void loadEdition (int edition);
     void selectBank (int index);
     void selectChord (int index);
     void showCurrent();               // the edited chord into the boxes, fretboard, shape and checks
@@ -44,6 +44,7 @@ private:
     void renameBank();
     void deleteBank();
     void toggleDefault();
+    void copyBank();                  // Copy bank to...: another instrument's file, merged, saved
     void showImport();
     void save();
     void reload();
@@ -72,7 +73,7 @@ private:
     MyPatEdAudioProcessor& processor;
     std::function<void()> onSaved;
 
-    bool steel = false;
+    int edition = 0;                  // rgpe::editionName
     rgpe::UserChordLibrary lib;       // the working copy
     int bankIndex = -1, chordIndex = -1;
     rgpe::UserChord current;
@@ -85,7 +86,7 @@ private:
     std::unique_ptr<ListModel> bankModel, chordModel;
     juce::ListBox bankList, chordList;
     juce::TextButton newBankButton { "New" }, renameBankButton { "Rename" }, deleteBankButton { "Delete" },
-                     defaultButton { "Default" };
+                     defaultButton { "Default" }, copyBankButton { "Copy bank to..." };
     juce::TextButton newChordButton { "New chord" }, deleteChordButton { "Delete" }, importButton { "Import from text..." };
 
     juce::ComboBox rootBox, typeBox, bassBox, positionBox;

@@ -328,18 +328,18 @@ private:
 ChordBankEditor::ChordBankEditor (MyPatEdAudioProcessor& p, std::function<void()> savedChanges)
     : processor (p), onSaved (std::move (savedChanges))
 {
-    editionBox.addItem ("RealGuitar Classic", 1);
-    editionBox.addItem ("RealGuitar Steel String", 2);
+    for (int e = 0; e < numEditions; ++e)
+        editionBox.addItem (editionName (e), e + 1);
     editionBox.onChange = [this]
     {
         if (updating)
             return;
-        const bool wantSteel = editionBox.getSelectedId() == 2;
-        auto go = [this, wantSteel] { loadEdition (wantSteel); };
+        const int wanted = editionBox.getSelectedId() - 1;
+        auto go = [this, wanted] { loadEdition (wanted); };
         if (dirty)
         {
             const juce::ScopedValueSetter<bool> guard (updating, true);
-            editionBox.setSelectedId (steel ? 2 : 1, juce::dontSendNotification);
+            editionBox.setSelectedId (edition + 1, juce::dontSendNotification);
             askAsync (this, "Unsaved changes", "Forget the changes to this edition's banks?", "Forget them", go);
         }
         else
@@ -379,6 +379,10 @@ ChordBankEditor::ChordBankEditor (MyPatEdAudioProcessor& p, std::function<void()
     deleteBankButton.onClick = [this] { deleteBank(); };
     defaultButton.onClick = [this] { toggleDefault(); };
     defaultButton.setTooltip ("The bank RealGuitar loads when it starts");
+    copyBankButton.onClick = [this] { copyBank(); };
+    copyBankButton.setTooltip ("Copies this bank (as shown here) to another instrument and saves it there: a bank with the "
+                               "same name gets the chords merged in, its other chords stay");
+    addAndMakeVisible (copyBankButton);
     newChordButton.onClick = [this] { newChord(); };
     deleteChordButton.onClick = [this] { deleteChord(); };
     importButton.onClick = [this] { showImport(); };
@@ -474,7 +478,7 @@ ChordBankEditor::ChordBankEditor (MyPatEdAudioProcessor& p, std::function<void()
 
     // Start with the edition and bank the plugin uses
     const auto id = processor.getChordBankId();
-    loadEdition (id.startsWith ("steel:"));
+    loadEdition (editionOfBankId (id));
     const auto name = id.fromFirstOccurrenceOf (":", false, false);
     for (size_t b = 0; b < lib.banks.size(); ++b)
         if (lib.banks[b].name == name)
@@ -504,17 +508,18 @@ juce::String ChordBankEditor::chordLine (const UserChord& u) const
 }
 
 //==============================================================================
-void ChordBankEditor::loadEdition (bool wantSteel)
+void ChordBankEditor::loadEdition (int wanted)
 {
-    steel = wantSteel;
-    const auto file = userChordFile (steel);
+    edition = juce::jlimit (0, numEditions - 1, wanted);
+    saveButton.setButtonText (edition == 2 ? "Save to RealStrat" : "Save to RealGuitar");
+    const auto file = userChordFile (edition);
     lib = readUserChords (file);
     readFailed = file.existsAsFile() && lib.error.isNotEmpty();
 
     if (! file.existsAsFile())
     {
         lib = {};
-        setStatus ("RealGuitar " + juce::String (steel ? "Steel String" : "Classic") + " has no user chords yet: make a bank, Save creates the file.");
+        setStatus (editionName (edition) + " has no user chords yet: make a bank, Save creates the file.");
     }
     else if (readFailed)
         setStatus (lib.error + " Nothing can be saved for this edition.", true);
@@ -528,7 +533,7 @@ void ChordBankEditor::loadEdition (bool wantSteel)
     updateUndoButtons();
     {
         const juce::ScopedValueSetter<bool> guard (updating, true);
-        editionBox.setSelectedId (steel ? 2 : 1, juce::dontSendNotification);
+        editionBox.setSelectedId (edition + 1, juce::dontSendNotification);
     }
     bankList.updateContent();
     selectBank (lib.banks.empty() ? -1 : 0);
@@ -548,7 +553,7 @@ void ChordBankEditor::selectBank (int index)
     chordList.updateContent();
     chordList.repaint();
     defaultButton.setToggleState (bank() != nullptr && bank()->name == lib.defaultBank, juce::dontSendNotification);
-    for (auto* b : { &renameBankButton, &deleteBankButton, &defaultButton, &newChordButton, &importButton, &putButton })
+    for (auto* b : { &renameBankButton, &deleteBankButton, &defaultButton, &newChordButton, &importButton, &putButton, &copyBankButton })
         b->setEnabled (bank() != nullptr);
     selectChord (bank() != nullptr && ! bank()->chords.empty() ? 0 : -1);
 }
@@ -753,6 +758,72 @@ void ChordBankEditor::toggleDefault()
     setDirty (lib.defaultBank.isEmpty() ? juce::String ("No default bank.") : "\"" + b->name + "\" is the default bank.");
 }
 
+void ChordBankEditor::copyBank()
+{
+    const auto* b = bank();
+    if (b == nullptr)
+        return;
+
+    juce::PopupMenu m;
+    for (int e = 0; e < numEditions; ++e)
+        if (e != edition)
+            m.addItem (e + 1, editionName (e));
+    m.addSeparator();
+    m.addItem (100, "All other instruments");
+
+    const auto source = *b;   // as shown here, saved or not
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&copyBankButton),
+                     [this, source, safe = juce::Component::SafePointer<ChordBankEditor> (this)] (int id)
+    {
+        if (safe == nullptr || id == 0)
+            return;
+
+        juce::StringArray done, failed;
+        bool touchedPluginBank = false;
+        for (int e = 0; e < numEditions; ++e)
+        {
+            if (e == edition || (id != 100 && id != e + 1))
+                continue;
+
+            const auto file = userChordFile (e);
+            auto target = readUserChords (file);
+            if (file.existsAsFile() && target.error.isNotEmpty())
+            {
+                failed.add (editionName (e) + ": its file couldn't be read, so it isn't overwritten");
+                continue;
+            }
+            if (! file.existsAsFile())
+                target = {};
+
+            const auto merge = mergeBank (target, source);
+            const auto error = saveUserChords (target, file, backupFolder());
+            if (error.isNotEmpty())
+            {
+                failed.add (editionName (e) + ": " + error);
+                continue;
+            }
+
+            done.add (editionName (e) + (merge.newBank ? " (new bank, " + juce::String (merge.added) + " chords)"
+                                                       : " (" + juce::String (merge.added) + " added, " + juce::String (merge.replaced) + " replaced)"));
+            touchedPluginBank = touchedPluginBank || editionOfBankId (processor.getChordBankId()) == e;
+        }
+
+        if (touchedPluginBank)
+        {
+            processor.reloadUserChords();
+            if (onSaved)
+                onSaved();
+        }
+
+        juce::String msg;
+        if (! done.isEmpty())
+            msg << "Copied \"" << source.name << "\" to " << done.joinIntoString (", ") << ", saved (backups in Documents\\MyPatEd\\UserChord backups).";
+        if (! failed.isEmpty())
+            msg << (msg.isEmpty() ? "" : " ") << "Not copied: " << failed.joinIntoString ("; ") << ".";
+        setStatus (msg, ! failed.isEmpty());
+    });
+}
+
 void ChordBankEditor::showImport()
 {
     auto* b = bank();
@@ -808,7 +879,7 @@ void ChordBankEditor::save()
         return;
     }
 
-    const auto error = saveUserChords (lib, userChordFile (steel), backupFolder());
+    const auto error = saveUserChords (lib, userChordFile (edition), backupFolder());
     if (error.isNotEmpty())
     {
         setStatus (error, true);
@@ -816,7 +887,7 @@ void ChordBankEditor::save()
     }
 
     // The plugin's own bank choice follows a rename
-    const auto prefix = juce::String (steel ? "steel:" : "classic:");
+    const auto prefix = editionPrefix (edition) + ":";
     if (renamedFrom.isNotEmpty() && processor.getChordBankId() == prefix + renamedFrom)
         processor.setChordBankId (prefix + renamedTo);
     renamedFrom = renamedTo = {};
@@ -836,7 +907,7 @@ void ChordBankEditor::reload()
     auto go = [this]
     {
         const auto name = bank() != nullptr ? bank()->name : juce::String();
-        loadEdition (steel);
+        loadEdition (edition);
         for (size_t b = 0; b < lib.banks.size(); ++b)
             if (lib.banks[b].name == name)
                 selectBank ((int) b);
@@ -898,7 +969,7 @@ void ChordBankEditor::restore (const State& st)
     bankList.repaint();
     chordList.repaint();
     defaultButton.setToggleState (bank() != nullptr && bank()->name == lib.defaultBank, juce::dontSendNotification);
-    for (auto* b : { &renameBankButton, &deleteBankButton, &defaultButton, &newChordButton, &importButton, &putButton })
+    for (auto* b : { &renameBankButton, &deleteBankButton, &defaultButton, &newChordButton, &importButton, &putButton, &copyBankButton })
         b->setEnabled (bank() != nullptr);
     deleteChordButton.setEnabled (chordIndex >= 0);
 
@@ -982,9 +1053,11 @@ void ChordBankEditor::resized()
     banksTitle = left.removeFromTop (18);
     editionBox.setBounds (left.removeFromTop (26));
     left.removeFromTop (6);
+    auto row3 = left.removeFromBottom (26);
     auto row2 = left.removeFromBottom (26);
     auto row1 = left.removeFromBottom (26);
     left.removeFromBottom (6);
+    copyBankButton.setBounds (row3.reduced (2, 0).withTrimmedTop (2));
     newBankButton.setBounds (row1.removeFromLeft (row1.getWidth() / 2).reduced (2, 0));
     renameBankButton.setBounds (row1.reduced (2, 0));
     deleteBankButton.setBounds (row2.removeFromLeft (row2.getWidth() / 2).reduced (2, 0).withTrimmedTop (2));
@@ -1030,7 +1103,7 @@ void ChordBankEditor::resized()
 //==============================================================================
 ChordBankWindow::ChordBankWindow (MyPatEdAudioProcessor& p, juce::LookAndFeel& laf, std::function<void()> savedChanges,
                                   std::function<void()> closed)
-    : juce::DocumentWindow ("RealGuitar chord bank editor", palette::background, juce::DocumentWindow::closeButton),
+    : juce::DocumentWindow ("Chord bank editor (RealGuitar, RealStrat)", palette::background, juce::DocumentWindow::closeButton),
       onClosed (std::move (closed))
 {
     setLookAndFeel (&laf);

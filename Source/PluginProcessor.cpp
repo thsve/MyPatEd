@@ -244,18 +244,19 @@ void MyPatEdAudioProcessor::setChordBankId (const juce::String& id)
     ++chordBankVersion;
 }
 
-const rgpe::UserChordLibrary& MyPatEdAudioProcessor::getUserChords (bool steel)
+const rgpe::UserChordLibrary& MyPatEdAudioProcessor::getUserChords (int edition)
 {
-    auto& lib = userChords[steel ? 1 : 0];
+    edition = juce::jlimit (0, rgpe::numEditions - 1, edition);
+    auto& lib = userChords[edition];
     if (! lib.has_value())
-        lib = rgpe::readUserChords (rgpe::userChordFile (steel));
+        lib = rgpe::readUserChords (rgpe::userChordFile (edition));
     return *lib;
 }
 
 void MyPatEdAudioProcessor::reloadUserChords()
 {
-    userChords[0].reset();
-    userChords[1].reset();
+    for (auto& lib : userChords)
+        lib.reset();
     ++chordBankVersion;
 }
 
@@ -264,7 +265,7 @@ const rgpe::UserChordBank* MyPatEdAudioProcessor::getChordBank()
     const auto id = getChordBankId();
     if (id.isEmpty())
         return nullptr;
-    return getUserChords (id.startsWith ("steel:")).bank (id.fromFirstOccurrenceOf (":", false, false));
+    return getUserChords (rgpe::editionOfBankId (id)).bank (id.fromFirstOccurrenceOf (":", false, false));
 }
 
 void MyPatEdAudioProcessor::getStateInformation (juce::MemoryBlock& destData)

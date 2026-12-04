@@ -347,6 +347,16 @@ At the user's sketch: the chord's fingering superimposed on the String / Bass ro
 
 ---
 
+### Phase 10b: RealStrat user chords (2026-12-04)
+
+RealStrat (MusicLab's Stratocaster, installed next to RealGuitar) uses the same Stroke Map (notes 1–22), the same chord positions I–IV with the same CC 111 values, the same factory pattern library, and the same user chord file: `%APPDATA%\MusicLab\RealStrat\6\UserChords.kgl`, same format, same type numbers (checked with the user's RealStrat file: it reads and writes back byte for byte). So the only change is a third **edition** for the user chord banks:
+
+- `numEditions = 3`, `editionName` / `editionPrefix` / `editionOfBankId`, `userChordFile (edition)` in `model/UserChords.*`; bank ids `classic:`, `steel:`, `strat:`.
+- The chord picker's bank box and the chord lane menu list RealStrat's banks under their own heading; the chord bank editor has RealStrat in its instrument box, and its Save button says "Save to RealStrat" there.
+- **Copy bank to...** (chord bank editor, user's choice of "copy a bank" with "merge"): copies the selected bank, as the editor shows it, to another instrument or to all others (`mergeBank`, tested): a bank with the same name there gets the chords merged in (added, or replacing the one for the same chord and position; the target's other chords stay), else it is added. The target's file is saved at once with `saveUserChords` (backup first; an unreadable file is left alone).
+
+---
+
 ## 8. Open questions
 
 

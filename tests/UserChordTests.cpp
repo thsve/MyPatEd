@@ -175,6 +175,37 @@ public:
             expectEquals (back.bank ("Odd")->chords[1].realGuitarType, 98);
         }
 
+        beginTest ("Copying a bank to another instrument: added, or merged into the same name");
+        {
+            const auto source = readUserChords (sampleFile());
+            const auto& close = *source.bank ("Close 7");
+
+            // A new bank
+            UserChordLibrary strat;
+            auto r = mergeBank (strat, close);
+            expect (r.newBank && r.added == 2 && r.replaced == 0);
+            expect (strat.bank ("Close 7")->chords.size() == 2);
+
+            // Merged: one chord replaced, one added, the target's own chord stays
+            UserChordLibrary steel;
+            UserChordBank own { "Close 7", 1, {} };
+            UserChord e7 = close.chords[0];
+            e7.fret = { 0, 0, 1, 0, 2, 0 };                 // another E7 for the same position
+            UserChord mine;
+            mine.chord = *parseChord ("A7");
+            mine.fret = { 0, 2, 0, 2, 0, -1 };
+            own.chords = { e7, mine };
+            steel.banks.push_back (own);
+
+            r = mergeBank (steel, close);
+            expect (! r.newBank && r.added == 1 && r.replaced == 1);
+            const auto* merged = steel.bank ("Close 7");
+            expectEquals ((int) merged->chords.size(), 3);
+            expect (merged->find (*parseChord ("E7"), 1)->fret == close.chords[0].fret, "the copied fingering wins");
+            expect (merged->find (*parseChord ("A7"), 1) != nullptr, "the target's own chord stays");
+            expect (readUserChords (writeUserChords (steel)).error.isEmpty());
+        }
+
         beginTest ("Saving: a backup first, then the new file; the folder is created");
         {
             const auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("MyPatEdUserChordTest");
@@ -195,11 +226,23 @@ public:
             dir.deleteRecursively();
         }
 
+        beginTest ("Editions: RealGuitar Classic, Steel String and RealStrat");
+        {
+            expect (userChordFile (0).getFullPathName().contains ("MusicLab\\RealGuitar\\6"));
+            expect (userChordFile (1).getFullPathName().contains ("MusicLab\\RealGuitarSteel\\6"));
+            expect (userChordFile (2).getFullPathName().contains ("MusicLab\\RealStrat\\6"));
+            expectEquals (editionOfBankId ("strat:Close 7"), 2);
+            expectEquals (editionOfBankId ("steel:My Bank"), 1);
+            expectEquals (editionOfBankId ("classic:x"), 0);
+            expectEquals (editionOfBankId ("other"), 0);
+            expectEquals (editionName (2), juce::String ("RealStrat"));
+        }
+
         beginTest ("The user's own files, if there are any, read and write back byte for byte");
         {
-            for (bool steel : { false, true })
+            for (int edition = 0; edition < numEditions; ++edition)
             {
-                const auto file = userChordFile (steel);
+                const auto file = userChordFile (edition);
                 if (! file.existsAsFile())
                     continue;
                 juce::MemoryBlock data;

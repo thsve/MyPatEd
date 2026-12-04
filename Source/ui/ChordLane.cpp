@@ -28,13 +28,12 @@ namespace
             bankChoice.setTooltip ("The RealGuitar user chord bank selected in RealGuitar (its Chord Editor). "
                                    "Chords in it are played with your fingerings; they are marked * in the chord lane");
             bankChoice.addItem ("No user chord bank", 1);
-            for (int edition = 0; edition < 2; ++edition)
+            for (int edition = 0; edition < numEditions; ++edition)
             {
-                const bool steel = edition == 1;
-                const auto& lib = processor.getUserChords (steel);
+                const auto& lib = processor.getUserChords (edition);
                 if (lib.banks.empty())
                     continue;
-                bankChoice.addSectionHeading (steel ? "RealGuitar Steel String" : "RealGuitar Classic");
+                bankChoice.addSectionHeading (editionName (edition));
                 for (size_t b = 0; b < lib.banks.size() && b < 99; ++b)
                     bankChoice.addItem (lib.banks[b].name, 100 + edition * 100 + (int) b);
             }
@@ -46,11 +45,11 @@ namespace
                 juce::String bankId;
                 if (id >= 100)
                 {
-                    const bool steel = id >= 200;
-                    const auto& lib = processor.getUserChords (steel);
-                    const auto b = (size_t) (id - (steel ? 200 : 100));
+                    const int edition = id / 100 - 1;   // ids 100 + edition * 100 + bank
+                    const auto& lib = processor.getUserChords (edition);
+                    const auto b = (size_t) (id % 100);
                     if (b < lib.banks.size())
-                        bankId = juce::String (steel ? "steel:" : "classic:") + lib.banks[b].name;
+                        bankId = editionPrefix (edition) + ":" + lib.banks[b].name;
                 }
                 processor.setChordBankId (bankId);
                 fillBankChords();
@@ -211,12 +210,11 @@ namespace
             const juce::ScopedValueSetter<bool> guard (updating, true);
             const auto id = processor.getChordBankId();
             int selectedId = 1;
-            for (int edition = 0; edition < 2; ++edition)
+            for (int edition = 0; edition < numEditions; ++edition)
             {
-                const bool steel = edition == 1;
-                const auto& lib = processor.getUserChords (steel);
+                const auto& lib = processor.getUserChords (edition);
                 for (size_t b = 0; b < lib.banks.size() && b < 99; ++b)
-                    if (juce::String (steel ? "steel:" : "classic:") + lib.banks[b].name == id)
+                    if (editionPrefix (edition) + ":" + lib.banks[b].name == id)
                         selectedId = 100 + edition * 100 + (int) b;
             }
             bankChoice.setSelectedId (selectedId, juce::dontSendNotification);
@@ -583,18 +581,17 @@ void ChordLane::showMenu (int index, float x)
     juce::PopupMenu banks;
     const auto current = ctx.processor.getChordBankId();
     banks.addItem (100, "None (the plugin's own fingerings)", true, current.isEmpty());
-    for (int edition = 0; edition < 2; ++edition)
+    for (int edition = 0; edition < numEditions; ++edition)
     {
-        const bool steel = edition == 1;
-        const auto& lib = ctx.processor.getUserChords (steel);
-        banks.addSectionHeader (steel ? "RealGuitar Steel String" : "RealGuitar Classic");
+        const auto& lib = ctx.processor.getUserChords (edition);
+        banks.addSectionHeader (editionName (edition));
         if (lib.banks.empty())
             banks.addItem (-1, lib.error.isNotEmpty() && ! lib.error.startsWith ("No user chords") ? lib.error
                                                                                                     : juce::String ("(no user chord banks)"), false);
         for (size_t b = 0; b < lib.banks.size() && b < 99; ++b)
         {
             const auto& bank = lib.banks[b];
-            const auto id = juce::String (steel ? "steel:" : "classic:") + bank.name;
+            const auto id = editionPrefix (edition) + ":" + bank.name;
             banks.addItem (101 + edition * 100 + (int) b, bank.name + "  (" + juce::String ((int) bank.chords.size()) + ")"
                                                               + (bank.name == lib.defaultBank ? "  default" : ""),
                            true, id == current);
@@ -630,16 +627,16 @@ void ChordLane::showMenu (int index, float x)
             return;
         }
 
-        if (id >= 100 && id < 400)
+        if (id >= 100 && id < 100 + 100 * numEditions + 1)
         {
             juce::String bankId;
             if (id > 100)
             {
-                const bool steel = id >= 201;
-                const auto& lib = ctx.processor.getUserChords (steel);
-                const auto b = (size_t) (id - (steel ? 201 : 101));
+                const int edition = (id - 101) / 100;   // ids 101 + edition * 100 + bank
+                const auto& lib = ctx.processor.getUserChords (edition);
+                const auto b = (size_t) ((id - 101) % 100);
                 if (b < lib.banks.size())
-                    bankId = juce::String (steel ? "steel:" : "classic:") + lib.banks[b].name;
+                    bankId = editionPrefix (edition) + ":" + lib.banks[b].name;
             }
             ctx.processor.setChordBankId (bankId);
             ctx.changed();

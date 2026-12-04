@@ -123,8 +123,8 @@
 <header class="hero">
   <div class="logo">MY RG PATTERN EDITOR</div>
   <h1>User Manual</h1>
-  <p>Write, browse and play guitar rhythm patterns for MusicLab RealGuitar 6, with a chord lane, tablature and RealGuitar's own chord settings.</p>
-  <div class="meta">Version 0.1.0 &middot; Windows 64-bit &middot; VST3 &middot; for RealGuitar 6 Steel String and Classic</div>
+  <p>Write, browse and play guitar rhythm patterns for MusicLab RealGuitar 6 and RealStrat 6, with a chord lane, tablature and the guitar's own chord settings.</p>
+  <div class="meta">Version 0.1.0 &middot; Windows 64-bit &middot; VST3 &middot; for RealGuitar 6 (Steel String and Classic) and RealStrat 6</div>
 </header>
 
 <div class="layout">
@@ -164,6 +164,7 @@
     <div class="card"><b>Notes and tablature</b><br>The notes each string and bass stroke plays, and a Tab view of the same pattern, also with your RealGuitar user chords.</div>
   </div>
   <p>The plugin is an <b>instrument with a silent audio output</b>: it sends MIDI to RealGuitar, which makes the sound.</p>
+  <div class="note"><b>RealStrat:</b> MusicLab's RealStrat uses the same Stroke Map, chord positions, factory patterns and user chord banks as RealGuitar, so everything in this manual works with RealStrat too. Where it says RealGuitar, read RealGuitar or RealStrat.</div>
 </section>
 
 <section id="install">
@@ -179,12 +180,12 @@
   <h2><span class="num">3</span>Setting up with RealGuitar</h2>
   <h3>In the DAW</h3>
   <ol>
-    <li>Put <b>My RG Pattern Editor</b> on an instrument track, and <b>RealGuitar</b> (Steel String or Classic) on another.</li>
+    <li>Put <b>My RG Pattern Editor</b> on an instrument track, and <b>RealGuitar</b> (Steel String or Classic) or <b>RealStrat</b> on another.</li>
     <li>Route the plugin's MIDI output to RealGuitar's track. In Cubase: set the RealGuitar track's MIDI input to the plugin's MIDI output and switch on Monitor (or record enable). In Unify 2: route the plugin's MIDI to the RealGuitar layer.</li>
     <li>Set RealGuitar to receive the channel shown in the plugin's <span class="ctl">Ch</span> box (1 by default). Every stroke and chord goes out on that channel.</li>
     <li>Chords you play into the plugin's track are passed on to RealGuitar (on the same channel).</li>
   </ol>
-  <h3>In RealGuitar</h3>
+  <h3>In RealGuitar (or RealStrat)</h3>
   <div class="table-wrap"><table>
     <tr><th>Setting</th><th>Why</th></tr>
     <tr><td>Steel String: Multi mode, Layout &rarr; <b>Strum = Silent</b></td><td>Otherwise the chord keys sound by themselves (bass and a strum on every chord press), on top of the pattern. In Solo mode nothing extra is needed.</td></tr>
@@ -328,7 +329,7 @@
 
 <section id="userchords">
   <h2><span class="num">12</span>RealGuitar user chords</h2>
-  <p>In RealGuitar's <b>User Chords</b> (its Chord Editor) you can give any chord your own fingering and save it in a bank. RealGuitar then plays your fingering for that chord in that position. The plugin reads those banks, so its note names and Tab view show what RealGuitar really plays, and it can edit them too (<a href="#bankeditor">section 13</a>).</p>
+  <p>In RealGuitar's <b>User Chords</b> (its Chord Editor) you can give any chord your own fingering and save it in a bank. RealGuitar then plays your fingering for that chord in that position. The plugin reads those banks, so its note names and Tab view show what RealGuitar really plays, and it can edit them too (<a href="#bankeditor">section 13</a>). RealStrat has the same Chord Editor and the same kind of banks, and the plugin handles them the same way: its banks are listed under their own heading, next to RealGuitar Classic and Steel String.</p>
   <ul>
     <li><b>Choose the bank</b> in the chord picker's bank row (or chord lane right-click &rarr; RealGuitar user chord bank). Use the same bank as selected in RealGuitar: the plugin can't see RealGuitar's choice.</li>
     <li>Chords with a user fingering are marked <code>*</code> in the chord lane, as in RealGuitar's Info bar.</li>
@@ -341,17 +342,17 @@
 
 <section id="bankeditor">
   <h2><span class="num">13</span>The chord bank editor</h2>
-  <p>An easier way to make and change RealGuitar's user chords than RealGuitar's own Chord Editor. Open it with <span class="ctl">Edit...</span> in the chord picker's bank row, or chord lane right-click &rarr; RealGuitar user chord bank &rarr; Edit the banks. It opens in its own window.</p>
+  <p>An easier way to make and change user chords than the Chord Editor in RealGuitar or RealStrat. Open it with <span class="ctl">Edit...</span> in the chord picker's bank row, or chord lane right-click &rarr; RealGuitar user chord bank &rarr; Edit the banks. It opens in its own window.</p>
   <figure>
-    <img src="manual/chord-bank-editor.png" alt="The chord bank editor: banks on the left, the bank's chords in the middle, the chord with its fretboard, shape and checks on the right">
+    <img src="manual/chord-bank-editor.png" alt="The chord bank editor: the instrument and its banks on the left, the bank's chords in the middle, the chord with its fretboard, shape and checks on the right">
     <figcaption>The bank "Amaj std - I vi IV V" with D in position I: R, 3 and 5 on the fingers, the bass (A) ringed, grey rings where the chord's notes are on other strings.</figcaption>
   </figure>
   <div class="table-wrap"><table>
     <tr><th>Part</th><th>Use</th></tr>
-    <tr><td>Banks (left)</td><td>RealGuitar Classic or Steel String, and its banks with their number of chords. <span class="ctl">New</span>, <span class="ctl">Rename</span>, <span class="ctl">Delete</span>, <span class="ctl">Default</span> (the bank RealGuitar loads when it starts).</td></tr>
+    <tr><td>Banks (left)</td><td>RealGuitar Classic, RealGuitar Steel String or RealStrat, and its banks with their number of chords. <span class="ctl">New</span>, <span class="ctl">Rename</span>, <span class="ctl">Delete</span>, <span class="ctl">Default</span> (the bank RealGuitar loads when it starts), <span class="ctl">Copy bank to...</span> (see below).</td></tr>
     <tr><td>Chords (middle)</td><td>The bank's chords with position and shape, marked ✓ when the fingering is a valid voicing and ⚠ when not. <span class="ctl">New chord</span>, <span class="ctl">Delete</span>, <span class="ctl">Import from text...</span></td></tr>
     <tr><td>The chord (right)</td><td>Root, type, bass and position; the fretboard; the shape as text (string 6 first, e.g. <code>x32010</code> or <code>x 12 11 9 10 x</code>, press Enter); the checks. <span class="ctl">Put in bank</span> adds the chord or replaces the one for the same chord and position. <span class="ctl">Play</span> plays the chord with RealGuitar.</td></tr>
-    <tr><td>Bottom</td><td>What happened, <span class="ctl">Undo</span> / <span class="ctl">Redo</span>, <span class="ctl">Reload</span> (read RealGuitar's file again), <span class="ctl">Save to RealGuitar</span> (an amber dot shows unsaved changes).</td></tr>
+    <tr><td>Bottom</td><td>What happened, <span class="ctl">Undo</span> / <span class="ctl">Redo</span>, <span class="ctl">Reload</span> (read the instrument's file again), <span class="ctl">Save to RealGuitar</span> or <span class="ctl">Save to RealStrat</span> (an amber dot shows unsaved changes).</td></tr>
   </table></div>
 
   <h3>The fretboard</h3>
@@ -364,6 +365,9 @@
   <h3>The checks</h3>
   <p>They follow RealGuitar's Chord Map: a valid fingering has every note of the chord except the degrees the Chord Map lets RealGuitar leave out (most chords may lose the 5th; a major chord the 3rd; maj7 and 7 both 3rd and 5th; dim7 the 3rd or the bb7), no foreign notes, and a slash chord's bass as its lowest note. They also mention an inversion, a top note outside the position's usual range and a wide stretch, and tell what chord the notes form, e.g. <i>The notes form: D/A</i>.</p>
 
+  <h3>Sharing banks between instruments</h3>
+  <p><span class="ctl">Copy bank to...</span> copies the selected bank, as the editor shows it, to another instrument (RealGuitar Classic, Steel String, RealStrat) or to all others, and saves it there at once (with a backup). If the other instrument already has a bank with that name, the chords are merged: new chords are added, the same chord in the same position is replaced, and chords only the other instrument has stay.</p>
+
   <h3>Import from text</h3>
   <p>One chord per line: the chord, the position, the shape from string 6. Lines starting with <code>#</code> (or text after a space and <code>#</code>) are comments.</p>
 <pre><code>A pos1 5 7 7 6 5 5
@@ -373,12 +377,12 @@ D pos3 x 12 12 11 10 10    # from the A major chart</code></pre>
 
   <h3>Saving</h3>
   <ul>
-    <li><span class="ctl">Save to RealGuitar</span> writes RealGuitar's file (<code>%APPDATA%\MusicLab\RealGuitar\6\UserChords.kgl</code>, or <code>RealGuitarSteel</code>). The old file is copied to <code>Documents\MyPatEd\UserChord backups</code> first, the new one is checked before it replaces the old one, and a file the plugin can't read is never overwritten.</li>
+    <li><span class="ctl">Save to RealGuitar</span> writes RealGuitar's file (<code>%APPDATA%\MusicLab\RealGuitar\6\UserChords.kgl</code>, or <code>RealGuitarSteel</code> / <code>RealStrat</code> instead of <code>RealGuitar</code>; the button says <span class="ctl">Save to RealStrat</span> for RealStrat). The old file is copied to <code>Documents\MyPatEd\UserChord backups</code> first, the new one is checked before it replaces the old one, and a file the plugin can't read is never overwritten.</li>
     <li>RealGuitar uses the saved chords at once; no restart is needed.</li>
     <li><b>Undo / Redo</b> (or <kbd>Ctrl</kbd>+<kbd>Z</kbd>, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd>) step through your edits; undoing back to what was saved clears the unsaved mark. Closing the window or Reload asks before forgetting unsaved changes.</li>
     <li><b>Restoring a backup:</b> close RealGuitar, copy the backup over <code>UserChords.kgl</code> (renamed to that name).</li>
   </ul>
-  <div class="warn"><b>RealGuitar's own Chord Editor:</b> close it before saving here. If it is open on the same bank, it keeps its old copy: when you switch banks or close it, it asks whether to save; answer <b>No</b>, or it writes the old chords back.</div>
+  <div class="warn"><b>The Chord Editor in RealGuitar or RealStrat:</b> close it before saving or copying a bank here. If it is open on the same bank, it keeps its old copy: when you switch banks or close it, it asks whether to save; answer <b>No</b>, or it writes the old chords back.</div>
 </section>
 
 <section id="tools">
@@ -455,10 +459,11 @@ D pos3 x 12 12 11 10 10    # from the A major chart</code></pre>
     <tr><td>No sound</td><td>Check the MIDI routing to RealGuitar and its channel, and that the MIDI out count in the status row rises. RealGuitar needs a chord: put one in the chord lane or play one.</td></tr>
     <tr><td>Classic doesn't play the pattern</td><td>Press <b>Track</b> in Classic's Pattern mode.</td></tr>
     <tr><td>Chords sound by themselves (Steel String)</td><td>In Multi mode set Layout &rarr; Strum to <b>Silent</b>.</td></tr>
-    <tr><td>Pos doesn't change RealGuitar's chord position</td><td>Switch on <b>MIDI CC Automation</b> in RealGuitar's Setup panel.</td></tr>
+    <tr><td>Pos doesn't change the chord position</td><td>Switch on <b>MIDI CC Automation</b> in the Setup panel of RealGuitar or RealStrat.</td></tr>
     <tr><td>Slash chords play without their bass</td><td>Switch on <b>Chord/Bass</b> in RealGuitar.</td></tr>
     <tr><td>Note names differ from RealGuitar's fretboard</td><td>Choose the same user chord bank as in RealGuitar (or none), and check Pos. RealGuitar's Drop Bass and Wide Fingerings aren't followed by the plugin.</td></tr>
-    <tr><td>Chords saved in the bank editor are gone again</td><td>RealGuitar's own Chord Editor was open on that bank and saved its old copy. Answer No when it asks to save, or close it before saving in the plugin. The plugin's backups are in <code>Documents\MyPatEd\UserChord backups</code>.</td></tr>
+    <tr><td>A RealStrat bank isn't listed</td><td>Its banks are under the "RealStrat" heading in the bank box and the chord lane menu. If RealStrat has never saved a user chord bank, it has no file yet: make one in the chord bank editor (instrument box: RealStrat) or in RealStrat.</td></tr>
+    <tr><td>Chords saved in the bank editor are gone again</td><td>The Chord Editor in RealGuitar or RealStrat was open on that bank and saved its old copy. Answer No when it asks to save, or close it before saving in the plugin. The plugin's backups are in <code>Documents\MyPatEd\UserChord backups</code>.</td></tr>
     <tr><td>A chord in the bank editor is marked ⚠</td><td>Its fingering misses a required note or has a foreign one: the red and amber dots show which.</td></tr>
     <tr><td>A key does nothing in Cubase</td><td>Cubase took it; use the button or the right-click menu.</td></tr>
   </table></div>

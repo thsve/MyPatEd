@@ -464,3 +464,27 @@ In the chord bank editor:
 12. **Clicks through:** click a stroke under the shape: it is selected and plays (the shape doesn't catch the click).
 
 **Result 2026-12-02 (third try):** checks 10, 11 and 12 passed; phase 10 done.
+
+## Phase 10b: RealStrat user chords
+
+RealStrat instead of RealGuitar (routing as for RealGuitar; MIDI CC Automation on in RealStrat's Setup for the chord position).
+
+1. **Playback:** a factory pattern with a chord lane plays RealStrat as it plays RealGuitar; Pos II–IV change RealStrat's chord position.
+2. **Banks listed:** double-click a chord: the bank box lists a "RealStrat" heading with 5th chords, Close 7, Test. The chord lane's right-click → RealGuitar user chord bank shows them too.
+3. **Using one:** pick RealStrat → Close 7, load `docs/test-patterns/Key demo.mid`: G7 shows `G7*` with the barre 3 5 5 4 6 3; the Shape overlay and the Tab view use it.
+4. **Bank editor:** Edit... → the instrument box has RealGuitar Classic, RealGuitar Steel String and RealStrat. RealStrat: its 3 banks; the button says "Save to RealStrat". Your "Test" C6 (x 3 2 2 3 0) is marked ⚠: it has a D, so its notes form C6/9.
+5. **Save:** change a chord in a RealStrat bank and save: a backup appears in `Documents\MyPatEd\UserChord backups`, and RealStrat plays the new fingering (keep RealStrat's own Chord Editor closed, or answer No).
+
+**Result 2026-12-04:** all 5 checks passed with RealStrat.
+
+## Phase 10c: copy a bank to another instrument
+
+Keep RealGuitar's and RealStrat's own Chord Editors closed (or answer No when they ask to save).
+
+1. **Copy:** chord bank editor, RealGuitar Classic, select "Amaj std - I vi IV V", **Copy bank to...** → RealStrat. The status says "Copied … to RealStrat (new bank, 16 chords), saved"; a backup of RealStrat's file appears in `Documents\MyPatEd\UserChord backups`.
+2. **Check it:** switch the instrument box to RealStrat: the bank is there with the same 16 chords. In RealStrat itself the bank is listed and plays the fingerings.
+3. **Merge:** in RealStrat, change one chord of that bank (e.g. A pos I) and add one of its own, Save. Switch back to Classic, change another chord in the same bank (don't save), Copy bank to... → RealStrat: "x added, y replaced"; in RealStrat the chord only RealStrat had is still there, and the copied ones match Classic's (including the unsaved change).
+4. **All:** Copy bank to... → All other instruments: Steel String and RealStrat both get it (Steel String's file is created if it didn't exist).
+5. **The plugin's bank:** with the plugin using a RealStrat bank, copy into that bank from Classic: the chord lane's `*` marks and the shape overlay follow at once.
+
+**Result 2026-12-04:** all 5 checks passed.

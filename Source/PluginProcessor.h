@@ -58,12 +58,12 @@ public:
     juce::UndoManager& getUndoManager() noexcept { return undoManager; }
 
     // RealGuitar's user chord bank the plugin assumes RealGuitar uses (message thread; read-only,
-    // the files are RealGuitar's). Id: "classic:<bank>", "steel:<bank>" or "" (none). Saved with
+    // the files are RealGuitar's / RealStrat's). Id: "classic:<bank>", "steel:<bank>", "strat:<bank>" or "" (none). Saved with
     // the plugin state, not in patterns.
     juce::String getChordBankId() const;
     void setChordBankId (const juce::String&);
     const rgpe::UserChordBank* getChordBank();
-    const rgpe::UserChordLibrary& getUserChords (bool steel);
+    const rgpe::UserChordLibrary& getUserChords (int edition);   // see rgpe::editionName
     void reloadUserChords();                                  // after editing chords in RealGuitar
     int getChordBankVersion() const noexcept { return chordBankVersion; }   // changes with bank or files
 
@@ -104,7 +104,7 @@ public:
     static constexpr int previewVelocity = 100;
 
 private:
-    std::optional<rgpe::UserChordLibrary> userChords[2];     // classic, steel; read when first needed
+    std::optional<rgpe::UserChordLibrary> userChords[rgpe::numEditions];   // read when first needed
     int chordBankVersion = 0;
     rgpe::TransportInfo readTransport();
     void restoreRiffFromState();

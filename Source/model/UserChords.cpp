@@ -202,6 +202,30 @@ namespace rgpe
         return readUserChords (data);
     }
 
+    BankMerge mergeBank (UserChordLibrary& target, const UserChordBank& source)
+    {
+        BankMerge result;
+        auto* bank = target.bank (source.name);
+        if (bank == nullptr)
+        {
+            target.banks.push_back ({ source.name, source.flag, {} });
+            bank = &target.banks.back();
+            result.newBank = true;
+        }
+
+        for (const auto& u : source.chords)
+        {
+            const bool exists = std::any_of (bank->chords.begin(), bank->chords.end(), [&] (const UserChord& c)
+                                             { return c.position == u.position && c.chord == u.chord; });
+            (exists ? result.replaced : result.added)++;
+            if (u.known())
+                bank->set (u);
+            else
+                bank->chords.push_back (u);   // an unknown type: kept as it is
+        }
+        return result;
+    }
+
     juce::MemoryBlock writeUserChords (const UserChordLibrary& lib)
     {
         juce::MemoryOutputStream out;
@@ -273,11 +297,32 @@ namespace rgpe
         return {};
     }
 
-    juce::File userChordFile (bool steel)
+    juce::String editionName (int edition)
     {
+        static const char* const names[] = { "RealGuitar Classic", "RealGuitar Steel String", "RealStrat" };
+        return names[juce::jlimit (0, numEditions - 1, edition)];
+    }
+
+    juce::String editionPrefix (int edition)
+    {
+        static const char* const prefixes[] = { "classic", "steel", "strat" };
+        return prefixes[juce::jlimit (0, numEditions - 1, edition)];
+    }
+
+    int editionOfBankId (const juce::String& bankId)
+    {
+        for (int e = 0; e < numEditions; ++e)
+            if (bankId.startsWith (editionPrefix (e) + ":"))
+                return e;
+        return 0;
+    }
+
+    juce::File userChordFile (int edition)
+    {
+        static const char* const folders[] = { "RealGuitar", "RealGuitarSteel", "RealStrat" };
         return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
                    .getChildFile ("MusicLab")
-                   .getChildFile (steel ? "RealGuitarSteel" : "RealGuitar")
+                   .getChildFile (folders[juce::jlimit (0, numEditions - 1, edition)])
                    .getChildFile ("6")
                    .getChildFile ("UserChords.kgl");
     }
